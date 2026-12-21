@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import { join, posix } from 'node:path'
 import {
   app,
@@ -16,11 +16,13 @@ import {
 import type { IpcCalls, IpcEvents, IpcResult, IpcSends } from '../shared/ipc'
 import type { Profile, PromptAnswer } from '../shared/types'
 import { AppError, toAppError } from './errors'
-import type { Ask } from './ssh/auth'
+import { type Ask, agentSocket } from './ssh/auth'
+import { type ImportEnv, importHosts, previewImport } from './ssh/config-import'
 import { ForwardManager } from './ssh/forwards'
 import { KnownHosts } from './ssh/known-hosts'
 import * as remote from './ssh/remote-fs'
 import { Session } from './ssh/session'
+import { SshConfig } from './ssh/ssh-config'
 import { TransferManager } from './ssh/transfers'
 import { ProfileStore } from './store'
 
@@ -159,6 +161,13 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
     if (uploads.length) await transfers.upload(session, id, uploads, remoteDir)
   }
 
+  const importEnv = (): ImportEnv => ({
+    home: homedir(),
+    username: userInfo().username,
+    // On Windows the socket always has a name, even if no agent is running.
+    hasAgent: process.platform !== 'win32' && !!agentSocket(),
+  })
+
   const calls: Handlers<IpcCalls> = {
     'app:info': () => ({
       platform: process.platform,
@@ -191,6 +200,25 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       profiles.delete(id)
       void forwards.forget(id)
       return profiles.list()
+    },
+
+    'sshConfig:read': (path = join(homedir(), '.ssh', 'config')) => {
+      const env = importEnv()
+      try {
+        const config = SshConfig.read(path, env)
+        const hosts = previewImport(config, profiles.list(), env)
+        return { path, found: true, hosts, unsupportedMatch: config.hasUnsupportedMatch() }
+      } catch (error) {
+        if (toAppError(error).code !== 'ENOENT') throw error
+        return { path, found: false, hosts: [], unsupportedMatch: false }
+      }
+    },
+    'sshConfig:import': async (path, aliases, group) => {
+      const env = importEnv()
+      const result = importHosts(SshConfig.read(path, env), aliases, group, profiles.list(), env)
+      for (const profile of result.profiles) profiles.save(profile, {})
+      for (const [id, list] of result.forwards) await forwards.set(id, list)
+      return { profiles: profiles.list(), count: result.profiles.length }
     },
 
     'session:connect': connect,

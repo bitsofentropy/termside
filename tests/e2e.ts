@@ -22,6 +22,23 @@ writeFileSync(join(work, 'project', 'config', 'nested.txt'), 'nested')
 const outside = join(work, 'from-desktop.txt')
 writeFileSync(outside, 'dropped')
 
+const home = join(server.dir, 'home')
+mkdirSync(join(home, '.ssh'), { recursive: true })
+writeFileSync(
+  join(home, '.ssh', 'config'),
+  `Host inner
+  HostName localhost
+  ProxyJump entry
+Host entry inner
+  HostName 127.0.0.1
+  Port ${server.port}
+  User ${server.username}
+  IdentityFile ${server.keyPath}
+Host legacy
+  ProxyCommand nc %h %p
+`,
+)
+
 const app = await _electron.launch({
   executablePath: process.env.APP ?? (electronPath as unknown as string),
   args: [
@@ -30,7 +47,7 @@ const app = await _electron.launch({
     // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
     ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
   ],
-  env: { ...process.env, TERMSIDE_DATA_DIR: join(server.dir, 'data') } as Record<string, string>,
+  env: { ...process.env, HOME: home, TERMSIDE_DATA_DIR: join(server.dir, 'data') } as Record<string, string>,
 })
 
 const step = (name: string) => console.log(`✓ ${name}`)
@@ -139,8 +156,11 @@ try {
       await shot(page, 'drop')
     }
   }
-  await eventually(() => existsSync(join(work, 'project', 'config', 'from-desktop.txt')), 'upload by drop')
-  assert.equal(readFileSync(join(work, 'project', 'config', 'from-desktop.txt'), 'utf8'), 'dropped')
+  const uploaded = join(work, 'project', 'config', 'from-desktop.txt')
+  await eventually(
+    () => existsSync(uploaded) && readFileSync(uploaded, 'utf8') === 'dropped',
+    'upload by drop',
+  )
   step('uploads files that are dropped onto a folder')
 
   // Drag a folder out. The native part is replaced because it needs a real desktop.
@@ -234,6 +254,25 @@ try {
   assert.equal(await (await fetch(url, { headers: { connection: 'close' } })).text(), 'hello from the server')
   web.close()
   step('reconnects with Enter and keeps the ports forwarded')
+
+  // Import of an SSH configuration
+  await page.getByRole('tab', { name: 'Connections' }).click()
+  await page.getByTitle('Import from SSH config').click()
+  const item = (name: string) => page.locator('.import-host', { has: page.getByText(name, { exact: true }) })
+  await item('entry').getByText('Already saved').waitFor()
+  assert(await item('inner').getByRole('checkbox').isChecked())
+  assert(!(await item('legacy').getByRole('checkbox').isChecked()), 'ProxyCommand is not suggested')
+  await page.locator('input[name=importGroup]').fill('Imported')
+  await shot(page, 'import')
+  await page.getByRole('button', { name: 'Import (1)' }).click()
+  const tabs = await page.locator('.tab').count()
+  await page.locator('.connection', { hasText: 'inner' }).dblclick()
+  await page.getByRole('button', { name: 'Trust & connect' }).click()
+  await eventually(
+    async () => (await page.locator('.tab .dot.connected').count()) === tabs + 1,
+    'connection through the imported jump host',
+  )
+  step('imports hosts and connects through their jump host')
 
   // Settings
   await page.getByTitle('Settings').click()

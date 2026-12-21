@@ -151,6 +151,22 @@ const en = {
   portForbidden: 'Ports below 1024 need administrator rights.',
   bindRefused: 'The server refused to listen on this port. It may be in use or forwarding is disabled.',
   enableForward: 'Turn on',
+  importConfig: 'Import from SSH config',
+  importTitle: 'Import from SSH config',
+  importFrom: 'Hosts in',
+  importEmpty: 'No hosts by name in',
+  importMissing: 'There is no file',
+  otherFile: 'Other file…',
+  importCount: 'Import ({0})',
+  imported: 'Imported connections: {0}',
+  selectAll: 'Select all',
+  alreadySaved: 'Already saved',
+  via: 'via',
+  forwardCount: '{0} port forwards',
+  warnProxyCommand: 'Uses ProxyCommand, which Termside does not support. It will probably not connect.',
+  warnGit: 'Looks like a Git server without a shell.',
+  warnForwards: 'Some port forwards cannot be imported.',
+  warnMatch: 'Match blocks with conditions other than host names are left out.',
 }
 
 export type MessageKey = keyof typeof en
@@ -310,6 +326,23 @@ const de: Record<MessageKey, string> = {
   bindRefused:
     'Der Server lauscht nicht auf diesem Port. Er ist belegt oder Weiterleitungen sind deaktiviert.',
   enableForward: 'Einschalten',
+  importConfig: 'Aus SSH-Config importieren',
+  importTitle: 'Aus SSH-Config importieren',
+  importFrom: 'Hosts in',
+  importEmpty: 'Keine namentlich genannten Hosts in',
+  importMissing: 'Es gibt keine Datei',
+  otherFile: 'Andere Datei…',
+  importCount: 'Importieren ({0})',
+  imported: 'Importierte Verbindungen: {0}',
+  selectAll: 'Alle auswählen',
+  alreadySaved: 'Bereits gespeichert',
+  via: 'über',
+  forwardCount: '{0} Port-Weiterleitungen',
+  warnProxyCommand:
+    'Nutzt ProxyCommand, was Termside nicht unterstützt. Die Verbindung wird vermutlich nicht klappen.',
+  warnGit: 'Sieht nach einem Git-Server ohne Shell aus.',
+  warnForwards: 'Einige Port-Weiterleitungen können nicht importiert werden.',
+  warnMatch: 'Match-Blöcke mit anderen Bedingungen als Hostnamen werden ausgelassen.',
 }
 
 const messages = { en, de }

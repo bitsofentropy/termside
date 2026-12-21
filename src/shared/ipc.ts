@@ -2,6 +2,7 @@ import type {
   DirListing,
   Forward,
   ForwardView,
+  ImportPreview,
   Profile,
   PromptAnswer,
   PromptRequest,
@@ -26,6 +27,14 @@ export interface IpcCalls {
   'profiles:list': () => Profile[]
   'profiles:save': (profile: Profile, secrets: SecretsPatch) => Profile[]
   'profiles:delete': (id: string) => Profile[]
+
+  /** Reads ~/.ssh/config if no path is given. */
+  'sshConfig:read': (path?: string) => ImportPreview
+  'sshConfig:import': (
+    path: string,
+    aliases: string[],
+    group: string,
+  ) => { profiles: Profile[]; count: number }
 
   'session:connect': (id: string, profile: Profile, size: { cols: number; rows: number }) => void
   'session:close': (id: string) => void

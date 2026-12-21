@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { COLORS } from '../../../shared/colors'
 import type { AuthMethod, Profile, SecretsPatch } from '../../../shared/types'
-import { COLORS, openSession, profileLabel } from '../lib/actions'
+import { openSession, profileLabel } from '../lib/actions'
 import { call } from '../lib/api'
 import { report } from '../lib/files'
 import { type Language, useT } from '../lib/i18n'
 import { type Dialog, type Settings, set, updateSettings, useStore } from '../lib/store'
 import { ForwardsDialog } from './ForwardsDialog'
+import { ImportDialog } from './ImportDialog'
 import { Modal } from './Modal'
 
 const close = () => set({ dialog: undefined })
@@ -17,6 +19,8 @@ export function Dialogs() {
       return <ProfileDialog key={dialog.profile.id} {...dialog} />
     case 'settings':
       return <SettingsDialog />
+    case 'import':
+      return <ImportDialog initial={dialog.preview} />
     case 'forwards':
       return <ForwardsDialog profile={dialog.profile} />
     case 'confirm':

@@ -25,6 +25,7 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   - `remote-fs.ts` – file operations and editing, including sudo
   - `transfers.ts` – uploads and downloads with progress and cancellation
   - `forwards.ts`, `socks.ts` – port forwarding per saved connection, shared by its sessions
+  - `ssh-config.ts`, `config-import.ts` – reads OpenSSH configurations and turns hosts into connections
 - `src/main/ipc.ts` – connects the SSH code with the renderer; prompts, drag and drop
 - `src/main/store.ts` – saved connections and encrypted secrets
 - `src/preload` – minimal bridge, no logic

@@ -53,6 +53,24 @@ export interface ForwardView extends Forward {
   problem?: string
 }
 
+/** A host from an OpenSSH configuration that can be imported as a connection. */
+export interface ImportHost extends Pick<Profile, 'host' | 'port' | 'username' | 'auth' | 'privateKeyPath'> {
+  alias: string
+  jump?: string
+  forwards: number
+  /** It was saved as a connection before. */
+  exists: boolean
+  warning?: 'proxyCommand' | 'git' | 'forwards'
+}
+
+export interface ImportPreview {
+  path: string
+  found: boolean
+  hosts: ImportHost[]
+  /** The file contains Match blocks that are left out. */
+  unsupportedMatch: boolean
+}
+
 export type SessionStatus = 'connecting' | 'connected' | 'closed'
 
 export interface SessionState {

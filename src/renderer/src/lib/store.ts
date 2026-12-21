@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import type {
   ForwardView,
+  ImportPreview,
   Profile,
   PromptRequest,
   ServerInfo,
@@ -42,6 +43,7 @@ export interface MenuItem {
 export type Dialog =
   | { kind: 'profile'; profile: Profile; isNew: boolean }
   | { kind: 'settings' }
+  | { kind: 'import'; preview: ImportPreview }
   | { kind: 'forwards'; profile: Profile }
   | {
       kind: 'confirm'

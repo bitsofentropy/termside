@@ -1,7 +1,8 @@
 import type { DockviewApi } from 'dockview-react'
+import { COLORS } from '../../../shared/colors'
 import type { Profile } from '../../../shared/types'
 import { call, on, send } from './api'
-import { dropTree, getTree, navigate, navigateTo, refresh } from './files'
+import { dropTree, getTree, navigate, navigateTo, refresh, report } from './files'
 import { basename, parseTarget, shellQuote } from './format'
 import { t } from './i18n'
 import { confirm, get, set, toast, updateSession } from './store'
@@ -15,8 +16,6 @@ export interface EditorParams {
   path: string
   sudo: boolean
 }
-
-export const COLORS = ['#5b8cff', '#22b8a6', '#8bc34a', '#f0b429', '#f2784b', '#e5567a', '#a87bff', '#8a94a8']
 
 const HISTORY = 60
 
@@ -163,6 +162,14 @@ export async function openForwards(profile: Profile): Promise<void> {
     forwards: { ...s.forwards, [profile.id]: forwards },
     dialog: { kind: 'forwards', profile },
   }))
+}
+
+export async function openImport(): Promise<void> {
+  try {
+    set({ dialog: { kind: 'import', preview: await call('sshConfig:read') } })
+  } catch (error) {
+    report(error)
+  }
 }
 
 export async function deleteProfile(profile: Profile): Promise<void> {

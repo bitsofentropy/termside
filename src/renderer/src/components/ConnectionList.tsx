@@ -1,4 +1,16 @@
-import { Cable, Columns2, CopyPlus, Pencil, Play, Plus, Rows2, Search, Server, Trash2 } from 'lucide-react'
+import {
+  Cable,
+  Columns2,
+  CopyPlus,
+  FileInput,
+  Pencil,
+  Play,
+  Plus,
+  Rows2,
+  Search,
+  Server,
+  Trash2,
+} from 'lucide-react'
 import { useState } from 'react'
 import type { Profile } from '../../../shared/types'
 import {
@@ -6,6 +18,7 @@ import {
   editProfile,
   newProfile,
   openForwards,
+  openImport,
   openSession,
   profileLabel,
 } from '../lib/actions'
@@ -65,6 +78,9 @@ export function ConnectionList() {
           aria-label={t('search')}
           onChange={(event) => setQuery(event.target.value)}
         />
+        <button type="button" className="icon-button small" title={t('importConfig')} onClick={openImport}>
+          <FileInput size={14} />
+        </button>
         <button
           type="button"
           className="icon-button small"
@@ -81,6 +97,9 @@ export function ConnectionList() {
           <p>{t('noConnectionsHint')}</p>
           <button type="button" className="button primary" onClick={() => editProfile()}>
             <Plus size={14} /> {t('newConnection')}
+          </button>
+          <button type="button" className="link-button" onClick={openImport}>
+            {t('importConfig')}
           </button>
         </div>
       ) : (

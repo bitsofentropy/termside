@@ -1502,3 +1502,44 @@ button:disabled {
 .switch:checked::before {
   translate: 14px;
 }
+
+/* --- Import ------------------------------------------------------------------------------ */
+
+.import-list {
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-host {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  accent-color: var(--accent);
+}
+
+.import-host:hover {
+  background: var(--hover);
+}
+
+.import-host.exists strong {
+  color: var(--text-3);
+}
+
+.import-host .import-warning {
+  white-space: normal;
+}
+
+.import-warning svg {
+  color: var(--warning);
+  vertical-align: -2px;
+}
+
+.modal-body code {
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+}
