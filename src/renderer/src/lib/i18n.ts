@@ -151,6 +151,7 @@ const en = {
   portForbidden: 'Ports below 1024 need administrator rights.',
   bindRefused: 'The server refused to listen on this port. It may be in use or forwarding is disabled.',
   enableForward: 'Turn on',
+  restoreTabs: 'Restore tabs at startup',
   importConfig: 'Import from SSH config',
   importTitle: 'Import from SSH config',
   importFrom: 'Hosts in',
@@ -326,6 +327,7 @@ const de: Record<MessageKey, string> = {
   bindRefused:
     'Der Server lauscht nicht auf diesem Port. Er ist belegt oder Weiterleitungen sind deaktiviert.',
   enableForward: 'Einschalten',
+  restoreTabs: 'Tabs beim Start wiederherstellen',
   importConfig: 'Aus SSH-Config importieren',
   importTitle: 'Aus SSH-Config importieren',
   importFrom: 'Hosts in',

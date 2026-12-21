@@ -46,6 +46,8 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - IPC errors are returned as values with a `code`; use `call()` in the renderer, which throws them.
 - A panel's session id connects terminals, editors, the file tree and the status bar. A connection
   is closed when its last panel is closed.
+- The layout of the tabs is saved in the renderer (`lib/workspace.ts`). Restored sessions are `idle` and
+  connect when one of their tabs becomes visible, so that a start does not ask for many passwords.
 - UI texts live in `lib/i18n.ts` in English and German. Both must always be complete (type-checked).
 - Colors come from the CSS variables in `styles.css`. Check changes in the dark and light theme.
 - App shortcuts use Ctrl+Shift (Cmd on macOS), because plain Ctrl belongs to the shell.

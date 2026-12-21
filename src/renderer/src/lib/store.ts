@@ -12,8 +12,10 @@ import type {
 } from '../../../shared/types'
 import { defaultLanguage, type Language } from './i18n'
 
-export interface SessionView extends SessionState {
+export interface SessionView extends Omit<SessionState, 'status'> {
   id: string
+  /** `idle`: restored after a start and not connected before one of its tabs is shown. */
+  status: SessionState['status'] | 'idle'
   profile: Profile
   cwd?: string
   info?: ServerInfo
@@ -29,6 +31,7 @@ export interface Settings {
   showHidden: boolean
   sidebarOpen: boolean
   sidebarWidth: number
+  restoreTabs: boolean
 }
 
 export interface MenuItem {
@@ -92,6 +95,7 @@ function loadSettings(): Settings {
     showHidden: true,
     sidebarOpen: true,
     sidebarWidth: 290,
+    restoreTabs: true,
   }
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }

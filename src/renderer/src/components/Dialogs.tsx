@@ -173,6 +173,14 @@ function SettingsDialog() {
           onChange={(event) => updateSettings({ fontSize: Number(event.target.value) })}
         />
       </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={settings.restoreTabs}
+          onChange={(event) => updateSettings({ restoreTabs: event.target.checked })}
+        />
+        {t('restoreTabs')}
+      </label>
     </Modal>
   )
 }

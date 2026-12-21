@@ -10,14 +10,15 @@ import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import type { IDockviewPanelProps } from 'dockview-react'
-import { Lock, RotateCw, Save, ShieldAlert, TriangleAlert } from 'lucide-react'
+import { Lock, RotateCw, Save, ShieldAlert, TriangleAlert, Unplug } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { TextFile } from '../../../shared/types'
-import { type EditorParams, setDirty } from '../lib/actions'
+import { connectSession, type EditorParams, setDirty } from '../lib/actions'
 import { type ApiError, call } from '../lib/api'
 import { isConnected } from '../lib/files'
 import { basename } from '../lib/format'
 import { useT } from '../lib/i18n'
+import { useShown } from '../lib/shown'
 import { confirm, get, toast, useStore } from '../lib/store'
 import { useDark } from '../lib/theme'
 
@@ -113,7 +114,13 @@ export function EditorPanel({ api, params }: IDockviewPanelProps<EditorParams>) 
     }
   }
 
-  useEffect(() => void load(params.sudo), [])
+  // Restored editors wait for their connection, and until they are visible, because reading
+  // with sudo may ask for a password.
+  const shown = useShown(api, sessionId)
+  const connected = session?.status === 'connected'
+  useEffect(() => {
+    if (shown && connected && !file) void load(params.sudo)
+  }, [shown, connected])
 
   /** The original connection may be gone, but another tab may be connected to the same server. */
   const findSession = (): string => {
@@ -210,7 +217,7 @@ export function EditorPanel({ api, params }: IDockviewPanelProps<EditorParams>) 
     void detectLanguage(path, file.content)?.[2]().then((extension) => {
       if (view.current === editor) editor.dispatch({ effects: language.reconfigure(extension) })
     })
-    editor.focus()
+    if (api.isActive) editor.focus()
     return () => {
       view.current = undefined
       editor.destroy()
@@ -220,6 +227,28 @@ export function EditorPanel({ api, params }: IDockviewPanelProps<EditorParams>) 
   useEffect(() => {
     view.current?.dispatch({ effects: appearance.reconfigure(look()) })
   }, [dark, fontSize])
+
+  if (!file && !connected && session) {
+    return (
+      <div className="editor-message">
+        {session.status === 'closed' ? (
+          <>
+            <Unplug size={28} />
+            <p>{session.error ?? t('disconnected')}</p>
+            <code>{path}</code>
+            <button type="button" className="button primary" onClick={() => connectSession(sessionId)}>
+              {t('reconnect')}
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="spinner" />
+            <p>{t('connecting')}</p>
+          </>
+        )}
+      </div>
+    )
+  }
 
   if (error) {
     const denied = error.code === 'EACCES'

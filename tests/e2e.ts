@@ -39,16 +39,20 @@ Host legacy
 `,
 )
 
-const app = await _electron.launch({
-  executablePath: process.env.APP ?? (electronPath as unknown as string),
-  args: [
-    ...(process.env.APP ? [] : ['.']),
-    '--lang=en-US',
-    // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
-    ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
-  ],
-  env: { ...process.env, HOME: home, TERMSIDE_DATA_DIR: join(server.dir, 'data') } as Record<string, string>,
-})
+const launch = () =>
+  _electron.launch({
+    executablePath: process.env.APP ?? (electronPath as unknown as string),
+    args: [
+      ...(process.env.APP ? [] : ['.']),
+      '--lang=en-US',
+      // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
+      ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
+    ],
+    env: { ...process.env, HOME: home, TERMSIDE_DATA_DIR: join(server.dir, 'data') } as Record<
+      string,
+      string
+    >,
+  })
 
 const step = (name: string) => console.log(`✓ ${name}`)
 let shots = 0
@@ -67,15 +71,20 @@ const eventually = async (check: () => boolean | Promise<boolean>, what: string)
   assert.fail(`Timed out: ${what}`)
 }
 
-const page = await app.firstWindow()
 const problems: string[] = []
-page.on('pageerror', (error) => problems.push(String(error)))
-page.on('console', (message) => {
-  if (message.type() === 'error') problems.push(message.text())
-})
+const openWindow = async () => {
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(10_000)
+  page.on('pageerror', (error) => problems.push(String(error)))
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') problems.push(message.text())
+  })
+  return page
+}
+let app = await launch()
+let page = await openWindow()
 
 try {
-  page.setDefaultTimeout(10_000)
   const row = (name: string) => page.locator('.row', { has: page.getByText(name, { exact: true }) })
   const path = () => page.locator('.path-input').inputValue()
 
@@ -283,6 +292,53 @@ try {
   await page.getByRole('button', { name: 'Schließen', exact: true }).last().click()
   await shot(page, 'light')
   step('switches theme and language')
+
+  // Restart: three connections in two groups, and an editor in front of a terminal
+  const dots = (status: string) => page.locator(`.tab .dot.${status}`).count()
+  await page.locator('.tab').first().click()
+  await page.getByRole('tab', { name: 'Dateien' }).click()
+  await page.locator('.path-input').fill(join(work, 'project'))
+  await page.locator('.path-input').press('Enter')
+  await row('app.yaml').dblclick()
+  await page.locator('.cm-content').waitFor()
+  const before = await page.locator('.tab-title').allTextContents()
+  const groups = await page.locator('.dv-groupview').count()
+  await app.close()
+
+  app = await launch()
+  page = await openWindow()
+  await page.locator('.cm-content').waitFor()
+  assert.deepEqual(await page.locator('.tab-title').allTextContents(), before)
+  assert.equal(await page.locator('.dv-groupview').count(), groups)
+  // The editor needs the connection of the terminal behind it.
+  await eventually(async () => (await dots('connected')) === 2, 'visible tabs are connected')
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(await dots('idle'), 1, 'a hidden tab waits')
+  await shot(page, 'restored')
+  await page.locator('.tab', { has: page.locator('.dot.idle') }).click()
+  await eventually(async () => (await dots('connected')) === 3, 'a tab connects when it is opened')
+  step('restores tabs, splits and editors after a restart')
+
+  // Without its terminal, an editor has to connect by itself.
+  await page.locator('.tab').first().hover()
+  await page.locator('.tab').first().locator('.tab-close').click()
+  await eventually(async () => (await page.locator('.tab').count()) === before.length - 1, 'closed terminal')
+  await page.locator('.tab', { hasText: 'app.yaml' }).click()
+  await app.close()
+  app = await launch()
+  page = await openWindow()
+  await page.locator('.cm-content').waitFor()
+  await page.locator('.row').first().waitFor() // the file tree uses the same connection
+  step('restores an editor without a terminal')
+
+  await page.getByTitle('Einstellungen').click()
+  await page.getByLabel('Tabs beim Start wiederherstellen').uncheck()
+  await app.close()
+  app = await launch()
+  page = await openWindow()
+  await page.locator('.welcome').waitFor()
+  assert.equal(await page.locator('.tab').count(), 0)
+  step('starts empty if tabs are not restored')
 
   assert.deepEqual(problems, [], 'no errors in the console')
   step('no errors in the console')

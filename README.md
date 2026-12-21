@@ -26,6 +26,8 @@ platform, and nothing has to be installed on your servers.
   out to download them, or drag them to another folder to move them.
 - **Port forwarding** – local, remote and SOCKS5, started automatically with the connection.
 - **Live server stats** – CPU, RAM, disk and uptime of the active server in the status bar.
+- **Restored workspace** – tabs, splits and open files come back after a restart. Hidden tabs connect
+  when you open them.
 - **Import** – takes over the hosts of your `~/.ssh/config`, including jump hosts and port forwards.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
   two-factor prompts and jump hosts.
@@ -75,6 +77,8 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 - **Forwarded ports** can only be reached from the same machine unless you listen on another address
   than `127.0.0.1`. With several tabs on one server, one of them holds the ports and the next one
   takes over when it is closed.
+- **Restored tabs** are new connections. Running programs and the previous output do not come back, use
+  `tmux` or `screen` on the server for that.
 - **Importing `~/.ssh/config`** copies the hosts once, later changes are not followed. `Include`,
   wildcards and `Match host` work as in OpenSSH. `ProxyCommand` is not supported, except for the
   common `ssh -W %h:%p jumphost`.
@@ -93,7 +97,6 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 Ideas for the next versions. Contributions are welcome!
 
 - Typing into several terminals at once
-- Restoring tabs after a restart
 - Local terminals
 - Signed builds and automatic updates
 

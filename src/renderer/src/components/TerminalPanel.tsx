@@ -19,11 +19,12 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { duplicateActive, setCwd, type TerminalParams, terminalFocus } from '../lib/actions'
+import { duplicateActive, setCwd, type TerminalParams, terminals } from '../lib/actions'
 import { call, on, send } from '../lib/api'
 import { report, upload } from '../lib/files'
 import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
+import { useShown } from '../lib/shown'
 import { get, set, useStore } from '../lib/store'
 import { terminalThemes, useDark } from '../lib/theme'
 
@@ -167,7 +168,7 @@ function createTerminal(
     if (host.clientWidth > 0 && host.clientHeight > 0) fit.fit()
   })
   observer.observe(host)
-  terminalFocus.set(sessionId, () => term.focus())
+  terminals.set(sessionId, { focus: () => term.focus(), connect })
 
   return {
     term,
@@ -178,7 +179,7 @@ function createTerminal(
       host.removeEventListener('contextmenu', onMenu)
       offData()
       offState()
-      terminalFocus.delete(sessionId)
+      terminals.delete(sessionId)
       term.dispose()
     },
   }
@@ -194,6 +195,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
   const session = useStore((s) => s.sessions[sessionId])
   const fontSize = useStore((s) => s.settings.fontSize)
   const dark = useDark()
+  useShown(api, sessionId)
 
   useEffect(() => {
     let disposed = false
@@ -203,14 +205,14 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
       if (disposed || !host.current) return
       created = createTerminal(host.current, sessionId, () => setSearching(true))
       setHandle(created)
-      created.connect()
-      created.term.focus()
+      if (get().sessions[sessionId]?.status !== 'idle') created.connect()
+      if (api.isActive) created.term.focus()
     })
     return () => {
       disposed = true
       created?.dispose()
     }
-  }, [sessionId])
+  }, [api, sessionId])
 
   useEffect(() => {
     if (!handle) return

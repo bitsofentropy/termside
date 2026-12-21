@@ -6,6 +6,7 @@ import { dropTree, getTree, navigate, navigateTo, refresh, report } from './file
 import { basename, parseTarget, shellQuote } from './format'
 import { t } from './i18n'
 import { confirm, get, set, toast, updateSession } from './store'
+import { rememberWorkspace, restoreWorkspace } from './workspace'
 
 export type Direction = 'right' | 'below'
 export interface TerminalParams {
@@ -20,11 +21,11 @@ export interface EditorParams {
 const HISTORY = 60
 
 let dock: DockviewApi | undefined
-/** Lets other parts of the app put the cursor into a terminal. */
-export const terminalFocus = new Map<string, () => void>()
+/** The terminals by their session, for other parts of the app. */
+export const terminals = new Map<string, { focus(): void; connect(): void }>()
 
 /** Does nothing if the active tab is an editor. */
-export const focusTerminal = () => terminalFocus.get(get().activePanel ?? '')?.()
+export const focusTerminal = () => terminals.get(get().activePanel ?? '')?.focus()
 
 export function attachDock(api: DockviewApi): void {
   dock = api
@@ -44,6 +45,24 @@ export function attachDock(api: DockviewApi): void {
       return { sessions }
     })
   })
+  void started.then(() => {
+    if (get().settings.restoreTabs) restoreWorkspace(api)
+    rememberWorkspace(api) // not earlier, or the empty start would replace the saved tabs
+  })
+}
+
+/** Connects a session again, or for the first time after its tabs were restored. */
+export function connectSession(id: string): void {
+  const session = get().sessions[id]
+  if (!session) return
+  updateSession(id, { status: 'connecting', error: undefined })
+  const terminal = terminals.get(id)
+  if (terminal) terminal.connect()
+  // A terminal that is still being created connects by itself. Without one, an editor needs
+  // the connection.
+  else if (!dock?.getPanel(id)) {
+    void call('session:connect', id, session.profile, { cols: 80, rows: 24 }).catch(report)
+  }
 }
 
 export function newProfile(patch: Partial<Profile> = {}): Profile {
@@ -149,7 +168,7 @@ export function changeDirectory(sessionId: string, path: string): void {
   // The leading space keeps the command out of the history of most shells.
   send('session:write', sessionId, ` cd ${shellQuote(path)}\r`)
   dock?.getPanel(sessionId)?.api.setActive()
-  terminalFocus.get(sessionId)?.()
+  terminals.get(sessionId)?.focus()
 }
 
 export function editProfile(profile?: Profile): void {
@@ -188,7 +207,7 @@ export function setCwd(sessionId: string, path: string): void {
 }
 
 /** Connects the messages of the main process with the store. */
-export async function init(): Promise<void> {
+async function init(): Promise<void> {
   on('session:state', (id, state) => {
     updateSession(id, { error: undefined, ...state })
     // Shows the home folder even if the server cannot report a working directory.
@@ -226,3 +245,5 @@ export async function init(): Promise<void> {
     toast(String(error), 'error')
   }
 }
+
+const started = init()
