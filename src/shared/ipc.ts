@@ -1,0 +1,85 @@
+import type {
+  DirListing,
+  Profile,
+  PromptAnswer,
+  PromptRequest,
+  SaveRequest,
+  SecretsPatch,
+  ServerInfo,
+  ServerStats,
+  SessionState,
+  TextFile,
+  Transfer,
+} from './types'
+
+/** Request/response calls from the renderer to the main process. */
+export interface IpcCalls {
+  'app:info': () => { platform: string; version: string; canStoreSecrets: boolean }
+  'app:pickKeyFile': () => string | null
+  'app:clipboardRead': () => string
+  'app:clipboardWrite': (text: string) => void
+  'app:setAppearance': (a: { dark: boolean; background: string; foreground: string }) => void
+  'app:setDirtyCount': (count: number) => void
+
+  'profiles:list': () => Profile[]
+  'profiles:save': (profile: Profile, secrets: SecretsPatch) => Profile[]
+  'profiles:delete': (id: string) => Profile[]
+
+  'session:connect': (id: string, profile: Profile, size: { cols: number; rows: number }) => void
+  'session:close': (id: string) => void
+
+  'fs:list': (id: string, path: string) => DirListing
+  'fs:mtimes': (id: string, paths: string[]) => (number | null)[]
+  'fs:resolve': (id: string, path: string) => string
+  'fs:mkdir': (id: string, path: string) => void
+  'fs:createFile': (id: string, path: string) => void
+  'fs:rename': (id: string, from: string, to: string) => void
+  'fs:remove': (id: string, paths: string[]) => void
+  'fs:chmod': (id: string, path: string, mode: number) => void
+  'fs:readText': (id: string, path: string, sudo: boolean) => TextFile
+  'fs:writeText': (id: string, request: SaveRequest) => { mtime: number; size: number }
+
+  'transfer:upload': (id: string, localPaths: string[], remoteDir: string) => void
+  'transfer:pickAndUpload': (id: string, remoteDir: string) => void
+  'transfer:download': (id: string, remotePaths: string[]) => void
+  /** Downloads to a temporary folder so that the files can be dragged out of the window. */
+  'transfer:prepareDrag': (id: string, remotePaths: string[]) => string[]
+  'transfer:cancel': (transferId: string) => void
+}
+
+/** Fire-and-forget messages from the renderer to the main process. */
+export interface IpcSends {
+  'session:write': (id: string, data: string) => void
+  'session:resize': (id: string, cols: number, rows: number) => void
+  /** Flow control: the terminal has processed this many bytes. */
+  'session:ack': (id: string, bytes: number) => void
+  'transfer:startDrag': (localPaths: string[]) => void
+  'prompt:answer': (promptId: string, answer: PromptAnswer) => void
+}
+
+/** Messages from the main process to the renderer. */
+export interface IpcEvents {
+  'session:data': (id: string, data: Uint8Array) => void
+  'session:state': (id: string, state: SessionState) => void
+  'session:cwd': (id: string, path: string) => void
+  'session:stats': (id: string, stats: ServerStats) => void
+  'session:info': (id: string, info: ServerInfo) => void
+  'transfer:update': (transfer: Transfer) => void
+  'prompt:request': (request: PromptRequest) => void
+  'prompt:cancel': (promptId: string) => void
+}
+
+export type ErrorCode = 'EACCES' | 'ENOENT' | 'ECONFLICT' | 'EBINARY' | 'ETOOBIG' | 'ECANCELLED' | 'EFAIL'
+
+/** Errors are sent as values because Electron strips custom properties from rejections. */
+export type IpcResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; message: string }
+
+export interface Bridge {
+  call<K extends keyof IpcCalls>(
+    channel: K,
+    ...args: Parameters<IpcCalls[K]>
+  ): Promise<IpcResult<ReturnType<IpcCalls[K]>>>
+  send<K extends keyof IpcSends>(channel: K, ...args: Parameters<IpcSends[K]>): void
+  on<K extends keyof IpcEvents>(channel: K, listener: IpcEvents[K]): () => void
+  pathForFile(file: File): string
+}

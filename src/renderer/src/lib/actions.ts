@@ -1,0 +1,207 @@
+import type { DockviewApi } from 'dockview-react'
+import type { Profile } from '../../../shared/types'
+import { call, on, send } from './api'
+import { dropTree, getTree, navigate, navigateTo, refresh } from './files'
+import { basename, parseTarget, shellQuote } from './format'
+import { t } from './i18n'
+import { confirm, get, set, toast, updateSession } from './store'
+
+export type Direction = 'right' | 'below'
+export interface TerminalParams {
+  sessionId: string
+}
+export interface EditorParams {
+  sessionId: string
+  path: string
+  sudo: boolean
+}
+
+export const COLORS = ['#5b8cff', '#22b8a6', '#8bc34a', '#f0b429', '#f2784b', '#e5567a', '#a87bff', '#8a94a8']
+
+const HISTORY = 60
+
+let dock: DockviewApi | undefined
+/** Lets other parts of the app put the cursor into a terminal. */
+export const terminalFocus = new Map<string, () => void>()
+
+export function attachDock(api: DockviewApi): void {
+  dock = api
+  api.onDidActivePanelChange(({ panel }) => {
+    const sessionId = (panel?.params as TerminalParams | undefined)?.sessionId
+    set({ activePanel: panel?.id, activeSession: sessionId })
+  })
+  api.onDidRemovePanel((panel) => {
+    const { sessionId } = panel.params as TerminalParams
+    setDirty(panel.id, false)
+    // The connection stays open as long as a terminal or an editor needs it.
+    if (api.panels.some((p) => (p.params as TerminalParams).sessionId === sessionId)) return
+    void call('session:close', sessionId)
+    dropTree(sessionId)
+    set((s) => {
+      const { [sessionId]: _gone, ...sessions } = s.sessions
+      return { sessions }
+    })
+  })
+}
+
+export function newProfile(patch: Partial<Profile> = {}): Profile {
+  return {
+    id: crypto.randomUUID(),
+    name: '',
+    group: '',
+    host: '',
+    port: 22,
+    username: 'root',
+    auth: 'password',
+    color: COLORS[get().profiles.length % COLORS.length] as string,
+    ...patch,
+  }
+}
+
+export const profileLabel = (p: Profile) => p.name || `${p.username}@${p.host}`
+
+export function openSession(profile: Profile, direction?: Direction): void {
+  if (!dock) return
+  const id = crypto.randomUUID()
+  set((s) => ({
+    sessions: { ...s.sessions, [id]: { id, profile, status: 'connecting', history: [] } },
+    sidebarView: 'files',
+  }))
+  const reference = dock.activeGroup
+  dock.addPanel<TerminalParams>({
+    id,
+    component: 'terminal',
+    title: profileLabel(profile),
+    params: { sessionId: id },
+    // Terminals must stay in the DOM while their tab is hidden.
+    renderer: 'always',
+    minimumWidth: 200,
+    minimumHeight: 100,
+    ...(direction && reference && { position: { referenceGroup: reference, direction } }),
+  })
+}
+
+export function quickConnect(text: string): boolean {
+  const target = parseTarget(text)
+  if (!target) return false
+  const saved = get().profiles.find(
+    (p) => p.host === target.host && p.port === target.port && p.username === target.username,
+  )
+  openSession(saved ?? newProfile(target))
+  return true
+}
+
+/** Opens another connection to the server of the active tab. */
+export function duplicateActive(direction?: Direction): void {
+  const session = get().sessions[get().activeSession ?? '']
+  if (session) openSession(session.profile, direction)
+  else editProfile()
+}
+
+export function openEditor(sessionId: string, path: string, sudo = false): void {
+  if (!dock) return
+  const id = `editor:${sessionId}:${path}`
+  const existing = dock.getPanel(id)
+  if (existing) {
+    existing.api.setActive()
+    return
+  }
+  dock.addPanel<EditorParams>({
+    id,
+    component: 'editor',
+    title: basename(path),
+    params: { sessionId, path, sudo },
+    renderer: 'always',
+    minimumWidth: 200,
+    minimumHeight: 100,
+  })
+}
+
+export async function closePanel(id: string | undefined): Promise<void> {
+  const panel = id && dock?.getPanel(id)
+  if (!panel) return
+  if (get().dirtyPanels.includes(panel.id)) {
+    const discard = await confirm({
+      title: t('unsaved'),
+      text: t('unsavedText', panel.title ?? ''),
+      action: t('discard'),
+      danger: true,
+    })
+    if (!discard) return
+  }
+  panel.api.close()
+}
+
+export const nextPanel = (step: 1 | -1) =>
+  step > 0 ? dock?.activateNext({ includePanel: true }) : dock?.activatePrevious({ includePanel: true })
+
+export function setDirty(panelId: string, dirty: boolean): void {
+  const { dirtyPanels } = get()
+  if (dirtyPanels.includes(panelId) === dirty) return
+  const next = dirty ? [...dirtyPanels, panelId] : dirtyPanels.filter((p) => p !== panelId)
+  set({ dirtyPanels: next })
+  void call('app:setDirtyCount', next.length)
+}
+
+export function changeDirectory(sessionId: string, path: string): void {
+  // The leading space keeps the command out of the history of most shells.
+  send('session:write', sessionId, ` cd ${shellQuote(path)}\r`)
+  dock?.getPanel(sessionId)?.api.setActive()
+  terminalFocus.get(sessionId)?.()
+}
+
+export function editProfile(profile?: Profile): void {
+  set({ dialog: { kind: 'profile', profile: profile ?? newProfile(), isNew: !profile } })
+}
+
+export async function deleteProfile(profile: Profile): Promise<void> {
+  const ok = await confirm({
+    title: t('deleteConnection', profileLabel(profile)),
+    text: t('deleteConnectionText'),
+    action: t('delete'),
+    danger: true,
+  })
+  if (ok) set({ profiles: await call('profiles:delete', profile.id) })
+}
+
+export function setCwd(sessionId: string, path: string): void {
+  updateSession(sessionId, { cwd: path })
+  if (getTree(sessionId).follow) void navigate(sessionId, path)
+}
+
+/** Connects the messages of the main process with the store. */
+export async function init(): Promise<void> {
+  on('session:state', (id, state) => {
+    updateSession(id, { error: undefined, ...state })
+    // Shows the home folder even if the server cannot report a working directory.
+    if (state.status === 'connected' && !getTree(id).root) void navigateTo(id, '~')
+    if (state.status === 'closed') updateSession(id, { stats: undefined, history: [] })
+  })
+  on('session:cwd', setCwd)
+  on('session:info', (id, info) => updateSession(id, { info }))
+  on('session:stats', (id, stats) => {
+    const history = get().sessions[id]?.history ?? []
+    const sample = { cpu: stats.cpu ?? 0, memory: (stats.memUsed / (stats.memTotal || 1)) * 100 }
+    updateSession(id, {
+      stats,
+      history: stats.cpu === undefined ? history : [...history.slice(1 - HISTORY), sample],
+    })
+  })
+  on('transfer:update', (transfer) => {
+    set((s) => ({
+      transfers: s.transfers.some((x) => x.id === transfer.id)
+        ? s.transfers.map((x) => (x.id === transfer.id ? transfer : x))
+        : [transfer, ...s.transfers].slice(0, 30),
+    }))
+    if (transfer.state === 'done' && transfer.remoteDir) void refresh(transfer.sessionId)
+  })
+  on('prompt:request', (request) => set((s) => ({ prompts: [...s.prompts, request] })))
+  on('prompt:cancel', (id) => set((s) => ({ prompts: s.prompts.filter((p) => p.id !== id) })))
+
+  try {
+    const [info, profiles] = await Promise.all([call('app:info'), call('profiles:list')])
+    set({ ...info, profiles })
+  } catch (error) {
+    toast(String(error), 'error')
+  }
+}

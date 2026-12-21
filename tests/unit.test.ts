@@ -1,0 +1,89 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, test, vi } from 'vitest'
+import { ProbeParser } from '../src/main/ssh/probe'
+import { shellQuote } from '../src/main/ssh/remote-fs'
+import { safeLocalName } from '../src/main/ssh/transfers'
+import { ProfileStore } from '../src/main/store'
+import type { Profile, ServerStats } from '../src/shared/types'
+
+describe('probe parser', () => {
+  const block = (cpu: string) =>
+    `S 4\ncpu  ${cpu}\nMemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 600 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n` +
+    'L 0.10 0.20 0.30 1/2 3\nU 1234.5 99\nD /dev/sda1 2000 500 1500 25% /\nE\n'
+
+  test('computes values from samples that arrive in arbitrary chunks', () => {
+    const stats: ServerStats[] = []
+    const parser = new ProbeParser({ info: vi.fn(), cwd: vi.fn(), stats: (s) => stats.push(s) })
+    for (const char of block('100 0 100 800 0 0 0 0 0 0')) parser.push(char)
+    parser.push(block('125 0 125 850 0 0 0 0 0 0'))
+    expect(stats[0]?.cpu).toBeUndefined()
+    expect(stats[1]).toMatchObject({
+      cpu: 50,
+      cores: 4,
+      memTotal: 1000 * 1024,
+      memUsed: 400 * 1024,
+      diskUsed: 500 * 1024,
+      load: [0.1, 0.2, 0.3],
+      uptime: 1234.5,
+    })
+  })
+
+  test('reports directories and ignores deleted ones', () => {
+    const cwd = vi.fn()
+    const parser = new ProbeParser({ info: vi.fn(), cwd, stats: vi.fn() })
+    parser.push('C /var/log\nC /gone (deleted)\nC \n')
+    expect(cwd.mock.calls).toEqual([['/var/log']])
+  })
+})
+
+test('shellQuote handles quotes', () => {
+  expect(shellQuote("it's; rm -rf $HOME")).toBe(`'it'\\''s; rm -rf $HOME'`)
+})
+
+test('safeLocalName cannot leave the target folder', () => {
+  expect(safeLocalName('..', 'linux')).toBe('_')
+  expect(safeLocalName('..\\..\\evil.exe', 'win32')).toBe('.._.._evil.exe')
+  expect(safeLocalName('con.txt', 'win32')).toBe('_con.txt')
+  expect(safeLocalName('a:b?.', 'win32')).toBe('a_b__')
+  expect(safeLocalName('normal file.txt', 'win32')).toBe('normal file.txt')
+})
+
+describe('profile store', () => {
+  const profile = { id: '1', name: 'n', host: 'h', port: 22, username: 'u', auth: 'password' } as Profile
+  const vault = (available: boolean) => ({
+    available: () => available,
+    encrypt: (t: string) => Buffer.from(t).toString('hex'),
+    decrypt: (t: string) => Buffer.from(t, 'hex').toString(),
+  })
+
+  test('keeps secrets out of profiles and survives a restart', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'termside-store-'))
+    new ProfileStore(dir, vault(true)).save(profile, { password: 'hunter2' })
+    const store = new ProfileStore(dir, vault(true))
+    expect(store.list()[0]).toMatchObject({ id: '1', hasPassword: true, hasPassphrase: false })
+    expect(store.secret('1', 'password')).toBe('hunter2')
+    for (const file of ['connections.json', 'secrets.json']) {
+      expect(readFileSync(join(dir, file), 'utf8')).not.toContain('hunter2')
+    }
+    store.save(profile, {})
+    expect(store.secret('1', 'password')).toBe('hunter2')
+    store.save(profile, { password: null })
+    expect(store.secret('1', 'password')).toBeUndefined()
+  })
+
+  test('never stores plain text without a key storage', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'termside-store-'))
+    const store = new ProfileStore(dir, vault(false))
+    store.save(profile, { password: 'hunter2' })
+    expect(store.list()[0]?.hasPassword).toBe(false)
+    expect(readFileSync(join(dir, 'secrets.json'), 'utf8')).not.toContain('hunter2')
+  })
+
+  test('keeps a damaged file instead of overwriting it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'termside-store-'))
+    writeFileSync(join(dir, 'connections.json'), '{oops')
+    expect(new ProfileStore(dir, vault(true)).list()).toEqual([])
+  })
+})

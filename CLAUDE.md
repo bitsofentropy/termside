@@ -1,0 +1,50 @@
+# Termside
+
+Open-source SSH workspace for Windows, macOS and Linux: terminals in tabs and splits, a file tree
+that follows the shell, an editor for remote files and server stats.
+
+Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockview, electron-vite.
+
+## Commands
+
+- `npm run dev` – start with hot reload (once before: `npx install-electron`)
+- `npm run lint`, `npm run format`, `npm run typecheck`
+- `npm test` – unit and integration tests. The latter start a real `sshd` and are skipped without
+  one (Linux only; needs root or passwordless sudo).
+- `npm run test:e2e` – builds the app and drives it with Playwright. Without a display, use
+  `xvfb-run -a`. `SHOTS=<existing folder>` saves screenshots, `APP=<path>` tests a packaged app.
+- `npm run pack` – build installers
+
+## Structure
+
+- `src/shared` – types and the IPC contract (`ipc.ts`). Start here when adding a call.
+- `src/main/ssh` – everything SSH, free of Electron imports so that it can be tested in Node.js
+  - `session.ts` – one connection: shell, probe, SFTP, flow control, jump hosts
+  - `auth.ts` – order of authentication methods and the questions to the user
+  - `probe.ts` – shell loop on the server that reports stats and the working directory
+  - `remote-fs.ts` – file operations and editing, including sudo
+  - `transfers.ts` – uploads and downloads with progress and cancellation
+- `src/main/ipc.ts` – connects the SSH code with the renderer; prompts, drag and drop
+- `src/main/store.ts` – saved connections and encrypted secrets
+- `src/preload` – minimal bridge, no logic
+- `src/renderer/src/lib` – state (`store.ts`, `files.ts`), actions, translations, theme
+- `src/renderer/src/components` – UI
+
+## Conventions and design decisions
+
+- **Nothing is installed on servers**, and nothing is typed into the user's shell to track it. The
+  working directory comes from `/proc` of the shell process, which is a sibling of the probe.
+- The probe script must stay POSIX `sh` without single quotes and newlines (it is passed through
+  any login shell).
+- **Secrets never reach the renderer** and are never stored unencrypted. The renderer only learns
+  whether a secret exists.
+- File names from the server are untrusted. Use `safeLocalName` for local paths and `shellQuote`
+  for commands.
+- Files are saved in place on purpose, to keep owner, mode, ACLs and symlinks.
+- IPC errors are returned as values with a `code`; use `call()` in the renderer, which throws them.
+- A panel's session id connects terminals, editors, the file tree and the status bar. A connection
+  is closed when its last panel is closed.
+- UI texts live in `lib/i18n.ts` in English and German. Both must always be complete (type-checked).
+- Colors come from the CSS variables in `styles.css`. Check changes in the dark and light theme.
+- App shortcuts use Ctrl+Shift (Cmd on macOS), because plain Ctrl belongs to the shell.
+- Describe Termside as an independent project, or as an alternative to other SSH tools.

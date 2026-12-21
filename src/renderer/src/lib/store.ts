@@ -1,0 +1,138 @@
+import type { ReactNode } from 'react'
+import { create } from 'zustand'
+import type {
+  Profile,
+  PromptRequest,
+  ServerInfo,
+  ServerStats,
+  SessionState,
+  Transfer,
+} from '../../../shared/types'
+import { defaultLanguage, type Language } from './i18n'
+
+export interface SessionView extends SessionState {
+  id: string
+  profile: Profile
+  cwd?: string
+  info?: ServerInfo
+  stats?: ServerStats
+  /** Recent CPU and memory usage in percent, oldest first. */
+  history: { cpu: number; memory: number }[]
+}
+
+export interface Settings {
+  theme: 'system' | 'dark' | 'light'
+  language: Language
+  fontSize: number
+  showHidden: boolean
+  sidebarOpen: boolean
+  sidebarWidth: number
+}
+
+export interface MenuItem {
+  label: string
+  icon?: ReactNode
+  shortcut?: string
+  danger?: boolean
+  disabled?: boolean
+  run(): void
+}
+
+export type Dialog =
+  | { kind: 'profile'; profile: Profile; isNew: boolean }
+  | { kind: 'settings' }
+  | {
+      kind: 'confirm'
+      title: string
+      text: string
+      action: string
+      danger?: boolean
+      done(ok: boolean): void
+    }
+  | { kind: 'input'; title: string; value: string; action: string; done(value: string | null): void }
+
+export interface Toast {
+  id: number
+  text: string
+  tone: 'info' | 'error'
+}
+
+interface State {
+  platform: string
+  version: string
+  canStoreSecrets: boolean
+  profiles: Profile[]
+  sessions: Record<string, SessionView>
+  /** The session that the sidebar and the status bar belong to. */
+  activeSession?: string
+  activePanel?: string
+  dirtyPanels: string[]
+  sidebarView: 'connections' | 'files'
+  transfers: Transfer[]
+  prompts: PromptRequest[]
+  dialog?: Dialog
+  menu?: { x: number; y: number; items: (MenuItem | 'separator')[] }
+  toasts: Toast[]
+  settings: Settings
+}
+
+const SETTINGS_KEY = 'settings'
+
+function loadSettings(): Settings {
+  const defaults: Settings = {
+    theme: 'system',
+    language: defaultLanguage(),
+    fontSize: 13,
+    showHidden: true,
+    sidebarOpen: true,
+    sidebarWidth: 290,
+  }
+  try {
+    return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }
+  } catch {
+    return defaults
+  }
+}
+
+export const useStore = create<State>(() => ({
+  platform: '',
+  version: '',
+  canStoreSecrets: true,
+  profiles: [],
+  sessions: {},
+  dirtyPanels: [],
+  sidebarView: 'connections',
+  transfers: [],
+  prompts: [],
+  toasts: [],
+  settings: loadSettings(),
+}))
+
+export const { getState: get, setState: set } = useStore
+
+export function updateSettings(patch: Partial<Settings>): void {
+  set((s) => ({ settings: { ...s.settings, ...patch } }))
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(get().settings))
+}
+
+export function updateSession(id: string, patch: Partial<SessionView>): void {
+  set((s) => {
+    const session = s.sessions[id]
+    return session ? { sessions: { ...s.sessions, [id]: { ...session, ...patch } } } : {}
+  })
+}
+
+let toastId = 0
+export function toast(text: string, tone: Toast['tone'] = 'info'): void {
+  const id = ++toastId
+  set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone }] }))
+  setTimeout(() => dismissToast(id), tone === 'error' ? 8000 : 4000)
+}
+
+export const dismissToast = (id: number) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) }))
+
+export const confirm = (options: { title: string; text: string; action: string; danger?: boolean }) =>
+  new Promise<boolean>((done) => set({ dialog: { kind: 'confirm', ...options, done } }))
+
+export const input = (options: { title: string; value: string; action: string }) =>
+  new Promise<string | null>((done) => set({ dialog: { kind: 'input', ...options, done } }))

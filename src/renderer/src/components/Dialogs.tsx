@@ -1,0 +1,376 @@
+import { useState } from 'react'
+import type { AuthMethod, Profile, SecretsPatch } from '../../../shared/types'
+import { COLORS, openSession, profileLabel } from '../lib/actions'
+import { call } from '../lib/api'
+import { report } from '../lib/files'
+import { type Language, useT } from '../lib/i18n'
+import { type Dialog, type Settings, set, updateSettings, useStore } from '../lib/store'
+import { Modal } from './Modal'
+
+const close = () => set({ dialog: undefined })
+
+export function Dialogs() {
+  const dialog = useStore((s) => s.dialog)
+  switch (dialog?.kind) {
+    case 'profile':
+      return <ProfileDialog key={dialog.profile.id} {...dialog} />
+    case 'settings':
+      return <SettingsDialog />
+    case 'confirm':
+      return <ConfirmDialog dialog={dialog} />
+    case 'input':
+      return <InputDialog dialog={dialog} />
+    default:
+      return null
+  }
+}
+
+function ConfirmDialog({ dialog }: { dialog: Extract<Dialog, { kind: 'confirm' }> }) {
+  const t = useT()
+  const finish = (ok: boolean) => {
+    close()
+    dialog.done(ok)
+  }
+  return (
+    <Modal
+      title={dialog.title}
+      onClose={() => finish(false)}
+      onSubmit={() => finish(true)}
+      actions={
+        <>
+          <button type="button" className="button" onClick={() => finish(false)}>
+            {t('cancel')}
+          </button>
+          <button type="submit" className={`button ${dialog.danger ? 'danger' : 'primary'}`}>
+            {dialog.action}
+          </button>
+        </>
+      }
+    >
+      <p className="pre">{dialog.text}</p>
+    </Modal>
+  )
+}
+
+function InputDialog({ dialog }: { dialog: Extract<Dialog, { kind: 'input' }> }) {
+  const t = useT()
+  const [value, setValue] = useState(dialog.value)
+  const finish = (result: string | null) => {
+    close()
+    dialog.done(result)
+  }
+  return (
+    <Modal
+      title={dialog.title}
+      onClose={() => finish(null)}
+      onSubmit={() => finish(value.trim())}
+      actions={
+        <>
+          <button type="button" className="button" onClick={() => finish(null)}>
+            {t('cancel')}
+          </button>
+          <button type="submit" className="button primary" disabled={!value.trim()}>
+            {dialog.action}
+          </button>
+        </>
+      }
+    >
+      <input
+        className="input"
+        // biome-ignore lint/a11y/noAutofocus: the dialog only exists to fill in this field
+        autoFocus
+        spellCheck={false}
+        value={value}
+        onFocus={(event) => {
+          // Select the name without its extension, as file managers do.
+          const dot = value.lastIndexOf('.')
+          event.target.setSelectionRange(0, dot > 0 ? dot : value.length)
+        }}
+        onChange={(event) => setValue(event.target.value)}
+      />
+    </Modal>
+  )
+}
+
+function Choice<T extends string>(props: { value: T; options: [T, string][]; onChange(value: T): void }) {
+  return (
+    <div className="segmented">
+      {props.options.map(([value, label]) => (
+        <button
+          type="button"
+          key={value}
+          aria-pressed={props.value === value}
+          onClick={() => props.onChange(value)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function SettingsDialog() {
+  const t = useT()
+  const settings = useStore((s) => s.settings)
+  const version = useStore((s) => s.version)
+  return (
+    <Modal
+      title={t('settings')}
+      onClose={close}
+      onSubmit={close}
+      actions={
+        <>
+          <small className="muted version">Termside {version}</small>
+          <button type="submit" className="button primary">
+            {t('close')}
+          </button>
+        </>
+      }
+    >
+      <div className="field">
+        <span>{t('theme')}</span>
+        <Choice<Settings['theme']>
+          value={settings.theme}
+          options={[
+            ['system', t('themeSystem')],
+            ['dark', t('themeDark')],
+            ['light', t('themeLight')],
+          ]}
+          onChange={(theme) => updateSettings({ theme })}
+        />
+      </div>
+      <div className="field">
+        <span>{t('language')}</span>
+        <Choice<Language>
+          value={settings.language}
+          options={[
+            ['en', 'English'],
+            ['de', 'Deutsch'],
+          ]}
+          onChange={(language) => updateSettings({ language })}
+        />
+      </div>
+      <label className="field">
+        <span>
+          {t('fontSize')}: {settings.fontSize}
+        </span>
+        <input
+          type="range"
+          min={9}
+          max={24}
+          value={settings.fontSize}
+          onChange={(event) => updateSettings({ fontSize: Number(event.target.value) })}
+        />
+      </label>
+    </Modal>
+  )
+}
+
+function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean }) {
+  const t = useT()
+  const profiles = useStore((s) => s.profiles)
+  const canStoreSecrets = useStore((s) => s.canStoreSecrets)
+  const [draft, setDraft] = useState(profile)
+  const [secrets, setSecrets] = useState<SecretsPatch>({})
+  const patch = (value: Partial<Profile>) => setDraft((d) => ({ ...d, ...value }))
+  const valid = draft.host.trim() && draft.username.trim() && draft.port >= 1 && draft.port <= 65535
+
+  const save = async (connect: boolean) => {
+    if (!valid) return
+    const clean = {
+      ...draft,
+      name: draft.name.trim(),
+      group: draft.group.trim(),
+      host: draft.host.trim(),
+      username: draft.username.trim(),
+    }
+    try {
+      set({ profiles: await call('profiles:save', clean, secrets) })
+      close()
+      if (connect) openSession(clean)
+    } catch (error) {
+      report(error)
+    }
+  }
+
+  const secretField = (key: 'password' | 'passphrase', stored: boolean) => {
+    const removed = secrets[key] === null
+    return (
+      <label className="field">
+        <span>
+          {t(key)}
+          {stored && !removed && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => setSecrets((s) => ({ ...s, [key]: null }))}
+            >
+              {t('removeStored')}
+            </button>
+          )}
+        </span>
+        <input
+          type="password"
+          disabled={!canStoreSecrets}
+          value={secrets[key] ?? ''}
+          placeholder={canStoreSecrets ? t(stored && !removed ? 'stored' : 'askEachTime') : ''}
+          onChange={(event) => setSecrets((s) => ({ ...s, [key]: event.target.value || undefined }))}
+        />
+        {!canStoreSecrets && <small className="muted">{t('noVault')}</small>}
+      </label>
+    )
+  }
+
+  return (
+    <Modal
+      title={t(isNew ? 'newConnection' : 'editConnection')}
+      onClose={close}
+      onSubmit={() => save(true)}
+      actions={
+        <>
+          <button type="button" className="button" onClick={close}>
+            {t('cancel')}
+          </button>
+          <button type="button" className="button" disabled={!valid} onClick={() => save(false)}>
+            {t('save')}
+          </button>
+          <button type="submit" className="button primary" disabled={!valid}>
+            {t('saveAndConnect')}
+          </button>
+        </>
+      }
+    >
+      <div className="columns wide">
+        <label className="field">
+          <span>{t('host')}</span>
+          <input
+            name="host"
+            // biome-ignore lint/a11y/noAutofocus: first field of a dialog
+            autoFocus
+            spellCheck={false}
+            value={draft.host}
+            onChange={(event) => patch({ host: event.target.value })}
+          />
+        </label>
+        <label className="field">
+          <span>{t('port')}</span>
+          <input
+            name="port"
+            type="number"
+            min={1}
+            max={65535}
+            value={draft.port || ''}
+            onChange={(event) => patch({ port: Number(event.target.value) })}
+          />
+        </label>
+      </div>
+      <label className="field">
+        <span>{t('user')}</span>
+        <input
+          name="username"
+          spellCheck={false}
+          value={draft.username}
+          onChange={(event) => patch({ username: event.target.value })}
+        />
+      </label>
+      <div className="field">
+        <span>{t('authentication')}</span>
+        <Choice<AuthMethod>
+          value={draft.auth}
+          options={[
+            ['password', t('password')],
+            ['key', t('privateKey')],
+            ['agent', t('agent')],
+          ]}
+          onChange={(auth) => patch({ auth })}
+        />
+      </div>
+      {draft.auth === 'password' && secretField('password', !!profile.hasPassword)}
+      {draft.auth === 'key' && (
+        <>
+          <label className="field">
+            <span>{t('privateKey')}</span>
+            <div className="with-button">
+              <input
+                name="privateKeyPath"
+                spellCheck={false}
+                placeholder="~/.ssh/id_ed25519"
+                value={draft.privateKeyPath ?? ''}
+                onChange={(event) => patch({ privateKeyPath: event.target.value || undefined })}
+              />
+              <button
+                type="button"
+                className="button"
+                onClick={async () => {
+                  const path = await call('app:pickKeyFile')
+                  if (path) patch({ privateKeyPath: path })
+                }}
+              >
+                {t('browse')}
+              </button>
+            </div>
+          </label>
+          {secretField('passphrase', !!profile.hasPassphrase)}
+        </>
+      )}
+      <hr />
+      <div className="columns">
+        <label className="field">
+          <span>
+            {t('name')} <em>{t('optional')}</em>
+          </span>
+          <input name="name" value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
+        </label>
+        <label className="field">
+          <span>
+            {t('group')} <em>{t('optional')}</em>
+          </span>
+          <input
+            name="group"
+            list="groups"
+            value={draft.group}
+            onChange={(event) => patch({ group: event.target.value })}
+          />
+          <datalist id="groups">
+            {[...new Set(profiles.map((p) => p.group).filter(Boolean))].map((group) => (
+              <option key={group} value={group} />
+            ))}
+          </datalist>
+        </label>
+      </div>
+      <div className="columns">
+        <label className="field">
+          <span>{t('jumpHost')}</span>
+          <select
+            value={draft.jumpHostId ?? ''}
+            onChange={(event) => patch({ jumpHostId: event.target.value || undefined })}
+          >
+            <option value="">{t('none')}</option>
+            {profiles
+              .filter((p) => p.id !== draft.id)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {profileLabel(p)}
+                </option>
+              ))}
+          </select>
+        </label>
+        <div className="field">
+          <span>{t('color')}</span>
+          <div className="swatches">
+            {COLORS.map((color) => (
+              <button
+                type="button"
+                key={color}
+                aria-label={color}
+                aria-pressed={draft.color === color}
+                style={{ background: color }}
+                onClick={() => patch({ color })}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  )
+}

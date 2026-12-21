@@ -1,0 +1,223 @@
+/**
+ * Drives the built app against a temporary OpenSSH server.
+ *
+ *   npm run test:e2e            (on Linux without a display: xvfb-run -a npm run test:e2e)
+ *   SHOTS=<folder>              additionally saves screenshots
+ *   APP=<path>                  tests a packaged executable instead of the build in out/
+ */
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import electronPath from 'electron'
+import { _electron, type Page } from 'playwright-core'
+import { startSshd } from './sshd.ts'
+
+const server = await startSshd()
+const work = realpathSync(mkdtempSync(join(server.dir, 'work-')))
+mkdirSync(join(work, 'project', 'config'), { recursive: true })
+writeFileSync(join(work, 'project', 'app.yaml'), 'server:\n  port: 8080\n  host: example.org\n')
+writeFileSync(join(work, 'project', 'config', 'nested.txt'), 'nested')
+const outside = join(work, 'from-desktop.txt')
+writeFileSync(outside, 'dropped')
+
+const app = await _electron.launch({
+  executablePath: process.env.APP ?? (electronPath as unknown as string),
+  args: [
+    ...(process.env.APP ? [] : ['.']),
+    '--lang=en-US',
+    // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
+    ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
+  ],
+  env: { ...process.env, TERMSIDE_DATA_DIR: join(server.dir, 'data') } as Record<string, string>,
+})
+
+const step = (name: string) => console.log(`✓ ${name}`)
+let shots = 0
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS) {
+    await page.screenshot({
+      path: join(process.env.SHOTS, `${String(++shots).padStart(2, '0')}-${name}.png`),
+    })
+  }
+}
+const eventually = async (check: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 80; i++) {
+    if (await check()) return
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  assert.fail(`Timed out: ${what}`)
+}
+
+const page = await app.firstWindow()
+const problems: string[] = []
+page.on('pageerror', (error) => problems.push(String(error)))
+page.on('console', (message) => {
+  if (message.type() === 'error') problems.push(message.text())
+})
+
+try {
+  page.setDefaultTimeout(10_000)
+  const row = (name: string) => page.locator('.row', { has: page.getByText(name, { exact: true }) })
+  const path = () => page.locator('.path-input').inputValue()
+
+  await page.getByRole('heading', { name: 'Your servers, side by side.' }).waitFor()
+  await shot(page, 'welcome')
+
+  // Create a connection
+  await page.locator('.card.add').click()
+  await page.locator('input[name=host]').fill('127.0.0.1')
+  await page.locator('input[name=port]').fill(String(server.port))
+  await page.locator('input[name=username]').fill(server.username)
+  await page.getByRole('button', { name: 'Private key' }).click()
+  await page.locator('input[name=privateKeyPath]').fill(server.keyPath)
+  await page.locator('input[name=name]').fill('web-01')
+  await page.locator('input[name=group]').fill('Production')
+  await shot(page, 'new-connection')
+  await page.getByRole('button', { name: 'Save & connect' }).click()
+
+  // Unknown host key
+  await page.getByText('Unknown server').waitFor()
+  await shot(page, 'host-key')
+  await page.getByRole('button', { name: 'Trust & connect' }).click()
+  await page.locator('.dot.connected').first().waitFor()
+  step('connects after the host key was accepted')
+
+  // The file tree follows the shell
+  await eventually(async () => (await path()) !== '', 'initial folder')
+  await page.locator('.terminal-host').click()
+  await page.keyboard.type(`cd ${work}/project\n`)
+  await eventually(async () => (await path()) === `${work}/project`, 'the tree follows cd')
+  await row('app.yaml').waitFor()
+  step('file tree follows the terminal')
+
+  await page.keyboard.type('touch created-in-shell\n')
+  await row('created-in-shell').waitFor()
+  step('changes on the server show up by themselves')
+
+  await page.locator('.sparkline').waitFor()
+  await page.locator('.meter', { hasText: 'RAM' }).waitFor()
+  assert.match((await page.locator('.meter', { hasText: 'CPU' }).textContent()) ?? '', /CPU\d+ %/)
+  step('CPU and RAM are shown')
+
+  // Edit a file
+  await row('app.yaml').dblclick()
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('debug: true')
+  await page.locator('.tab-close.dirty').waitFor()
+  await shot(page, 'editor')
+  await page.keyboard.press('Control+s')
+  await page.locator('.tab-close.dirty').waitFor({ state: 'detached' })
+  assert.equal(
+    readFileSync(join(work, 'project', 'app.yaml'), 'utf8'),
+    'server:\n  port: 8080\n  host: example.org\ndebug: true',
+  )
+  step('edits and saves a file')
+
+  await page.keyboard.type('# mine')
+  writeFileSync(join(work, 'project', 'app.yaml'), 'someone: else\n')
+  await page.keyboard.press('Control+s')
+  await page.getByText('The file was changed on the server').waitFor()
+  assert.equal(readFileSync(join(work, 'project', 'app.yaml'), 'utf8'), 'someone: else\n')
+  await page.keyboard.press('Control+Shift+W')
+  await page.getByRole('button', { name: 'Discard' }).click()
+  await page.locator('.editor-panel').waitFor({ state: 'detached' })
+  step('does not overwrite changes of others and asks before discarding')
+
+  // Drop files from the desktop onto a folder
+  const target = await row('config').boundingBox()
+  assert(target)
+  const cdp = await page.context().newCDPSession(page)
+  const position = { x: target.x + 60, y: target.y + 10 }
+  const data = { items: [], files: [outside], dragOperationsMask: 1 }
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+    await cdp.send('Input.dispatchDragEvent', { type, ...position, data })
+    if (type === 'dragOver') {
+      await page.locator('.row.drop').waitFor()
+      await shot(page, 'drop')
+    }
+  }
+  await eventually(() => existsSync(join(work, 'project', 'config', 'from-desktop.txt')), 'upload by drop')
+  assert.equal(readFileSync(join(work, 'project', 'config', 'from-desktop.txt'), 'utf8'), 'dropped')
+  step('uploads files that are dropped onto a folder')
+
+  // Drag a folder out. The native part is replaced because it needs a real desktop.
+  await app.evaluate(({ BrowserWindow }) => {
+    const contents = BrowserWindow.getAllWindows()[0]?.webContents
+    if (contents) {
+      contents.startDrag = (item) => {
+        ;(globalThis as Record<string, unknown>).dragged = item.files
+      }
+    }
+  })
+  const source = await row('config').boundingBox()
+  assert(source)
+  await page.mouse.move(source.x + 60, source.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(source.x + 160, source.y + 60, { steps: 5 })
+  let files: string[] = []
+  await eventually(async () => {
+    files = (await app.evaluate(() => (globalThis as Record<string, unknown>).dragged as string[])) ?? []
+    return files.length > 0
+  }, 'drag out')
+  await page.mouse.up()
+  assert.equal(readFileSync(join(files[0] as string, 'nested.txt'), 'utf8'), 'nested')
+  step('prepares files that are dragged out of the window')
+
+  // Dropping them in another folder of the same server moves them
+  mkdirSync(join(work, 'project', 'archive'))
+  await row('archive').waitFor()
+  const archive = await row('archive').boundingBox()
+  assert(archive)
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+    const point = { x: archive.x + 60, y: archive.y + 10 }
+    await cdp.send('Input.dispatchDragEvent', { type, ...point, data: { ...data, files } })
+  }
+  await eventually(() => existsSync(join(work, 'project', 'archive', 'config', 'nested.txt')), 'move by drop')
+  assert(!existsSync(join(work, 'project', 'config')))
+  step('moves files inside of a server by drag and drop')
+
+  // Split view
+  await page.locator('.terminal-host').first().click()
+  await page.keyboard.press('Control+Shift+D')
+  await eventually(async () => (await page.locator('.dot.connected').count()) >= 3, 'second connection')
+  const [left, right] = await Promise.all(
+    [0, 1].map((i) => page.locator('.terminal-host').nth(i).boundingBox()),
+  )
+  assert(left && right && Math.abs(left.x - right.x) > 200, 'terminals are next to each other')
+  await page.keyboard.type('cd /etc && ls --color\n')
+  await eventually(async () => (await path()) === '/etc', 'the tree belongs to the second terminal')
+  await shot(page, 'split')
+  await page.locator('.terminal-host').first().click()
+  await eventually(async () => (await path()) === `${work}/project`, 'the tree switches with the terminal')
+  step('shows two connections side by side')
+
+  // End of a session and reconnect
+  await page.keyboard.type('exit\n')
+  await page.getByText('Session ended').waitFor()
+  await shot(page, 'closed')
+  await page.keyboard.press('Enter')
+  await page.locator('.terminal-closed').waitFor({ state: 'detached' })
+  await eventually(async () => (await page.locator('.tab .dot.connected').count()) === 2, 'reconnected')
+  step('reconnects with Enter')
+
+  // Settings
+  await page.getByTitle('Settings').click()
+  await page.getByRole('button', { name: 'Light' }).click()
+  await page.getByRole('button', { name: 'Deutsch' }).click()
+  await page.getByText('Einstellungen').waitFor()
+  await shot(page, 'settings')
+  await page.getByRole('button', { name: 'Schließen', exact: true }).last().click()
+  await shot(page, 'light')
+  step('switches theme and language')
+
+  assert.deepEqual(problems, [], 'no errors in the console')
+  step('no errors in the console')
+} catch (error) {
+  await shot(page, 'failure')
+  console.error('Console output:', problems)
+  throw error
+} finally {
+  await app.close()
+  server.stop()
+}

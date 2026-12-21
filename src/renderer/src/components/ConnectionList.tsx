@@ -1,0 +1,121 @@
+import { Columns2, CopyPlus, Pencil, Play, Plus, Rows2, Search, Server, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import type { Profile } from '../../../shared/types'
+import { deleteProfile, editProfile, newProfile, openSession, profileLabel } from '../lib/actions'
+import { useT } from '../lib/i18n'
+import { set, useStore } from '../lib/store'
+
+export function ConnectionList() {
+  const t = useT()
+  const profiles = useStore((s) => s.profiles)
+  const sessions = useStore((s) => s.sessions)
+  const [query, setQuery] = useState('')
+
+  const needle = query.toLowerCase()
+  const groups = Object.entries(
+    Object.groupBy(
+      profiles
+        .filter((p) => `${p.name} ${p.group} ${p.username}@${p.host}`.toLowerCase().includes(needle))
+        .toSorted((a, b) => profileLabel(a).localeCompare(profileLabel(b), undefined, { numeric: true })),
+      (p) => p.group,
+    ),
+  ).toSorted(([a], [b]) => a.localeCompare(b))
+
+  const openMenu = (event: React.MouseEvent, profile: Profile) => {
+    event.preventDefault()
+    set({
+      menu: {
+        x: event.clientX,
+        y: event.clientY,
+        items: [
+          { label: t('connect'), icon: <Play />, run: () => openSession(profile) },
+          { label: t('connectRight'), icon: <Columns2 />, run: () => openSession(profile, 'right') },
+          { label: t('connectBelow'), icon: <Rows2 />, run: () => openSession(profile, 'below') },
+          'separator',
+          { label: t('edit'), icon: <Pencil />, run: () => editProfile(profile) },
+          {
+            label: t('duplicate'),
+            icon: <CopyPlus />,
+            run: () => {
+              const { id: _id, hasPassword: _p, hasPassphrase: _q, ...rest } = profile
+              set({ dialog: { kind: 'profile', isNew: true, profile: newProfile(rest) } })
+            },
+          },
+          { label: t('delete'), icon: <Trash2 />, danger: true, run: () => void deleteProfile(profile) },
+        ],
+      },
+    })
+  }
+
+  return (
+    <div className="connections">
+      <div className="search">
+        <Search size={13} />
+        <input
+          value={query}
+          placeholder={t('search')}
+          aria-label={t('search')}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <button
+          type="button"
+          className="icon-button small"
+          title={t('newConnection')}
+          onClick={() => editProfile()}
+        >
+          <Plus size={15} />
+        </button>
+      </div>
+      {profiles.length === 0 ? (
+        <div className="empty">
+          <Server size={26} />
+          <strong>{t('noConnections')}</strong>
+          <p>{t('noConnectionsHint')}</p>
+          <button type="button" className="button primary" onClick={() => editProfile()}>
+            <Plus size={14} /> {t('newConnection')}
+          </button>
+        </div>
+      ) : (
+        <div className="scroll">
+          {groups.length === 0 && <div className="empty">{t('noResults')}</div>}
+          {groups.map(([group, members]) => (
+            <section key={group}>
+              {group && <h2>{group}</h2>}
+              {members?.map((profile) => {
+                const open = Object.values(sessions).filter(
+                  (s) => s.profile.id === profile.id && s.status === 'connected',
+                ).length
+                return (
+                  <button
+                    type="button"
+                    key={profile.id}
+                    className="connection"
+                    onDoubleClick={() => openSession(profile)}
+                    onKeyDown={(event) => event.key === 'Enter' && openSession(profile)}
+                    onContextMenu={(event) => openMenu(event, profile)}
+                  >
+                    <span className="avatar" style={{ background: profile.color }}>
+                      {profileLabel(profile).slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="card-text">
+                      <strong>{profileLabel(profile)}</strong>
+                      <small>
+                        {profile.username}@{profile.host}
+                        {profile.port !== 22 && `:${profile.port}`}
+                      </small>
+                    </span>
+                    {open > 0 && (
+                      <span className="open-count" title={t('connected')}>
+                        {open}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

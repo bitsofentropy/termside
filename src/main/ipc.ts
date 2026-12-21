@@ -1,0 +1,288 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { join, posix } from 'node:path'
+import {
+  app,
+  type BrowserWindow,
+  clipboard,
+  dialog,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  ipcMain,
+  nativeImage,
+  safeStorage,
+} from 'electron'
+import type { IpcCalls, IpcEvents, IpcResult, IpcSends } from '../shared/ipc'
+import type { Profile, PromptAnswer } from '../shared/types'
+import { AppError, toAppError } from './errors'
+import type { Ask } from './ssh/auth'
+import { KnownHosts } from './ssh/known-hosts'
+import * as remote from './ssh/remote-fs'
+import { Session } from './ssh/session'
+import { TransferManager } from './ssh/transfers'
+import { ProfileStore } from './store'
+
+type Handlers<T> = {
+  [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never
+}
+
+// A 32x32 document icon that is shown while dragging files out.
+const DRAG_ICON =
+  'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYUlEQVR42u3XQQoAIAgEwH7Yx/ppl3qBnTqntZLILux9EBEshYmc2kS0dQP0KeNUN4QW4IawAFwQVgAccQOAIm4BMMQLAIJ4BWxEHoD2KuadAAHcAQK4AwQQ8AWAKF+80FkdXhl/EswrtQAAAABJRU5ErkJggg=='
+
+export interface IpcContext {
+  window: BrowserWindow
+  dataDir: string
+  dragDir: string
+  setDirtyCount(count: number): void
+}
+
+export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcContext): { closeAll(): void } {
+  const emit = <K extends keyof IpcEvents>(channel: K, ...args: Parameters<IpcEvents[K]>) => {
+    if (!window.isDestroyed()) window.webContents.send('termside:event', channel, ...args)
+  }
+
+  // On Linux without a keyring Electron only obfuscates the data. Do not store secrets then.
+  const canStoreSecrets = () =>
+    safeStorage.isEncryptionAvailable() &&
+    (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
+
+  const profiles = new ProfileStore(dataDir, {
+    available: canStoreSecrets,
+    encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
+    decrypt: (data) => safeStorage.decryptString(Buffer.from(data, 'base64')),
+  })
+  const knownHosts = new KnownHosts(join(dataDir, 'known-hosts.json'))
+  const sessions = new Map<string, Session>()
+
+  // --- Prompts -----------------------------------------------------------------------
+
+  const pending = new Map<string, { sessionId?: string; resolve(answer: PromptAnswer): void }>()
+
+  const askFor =
+    (sessionId?: string): Ask =>
+    (request) =>
+      new Promise((resolve) => {
+        const id = randomUUID()
+        pending.set(id, { sessionId, resolve })
+        emit('prompt:request', { ...request, id })
+      })
+
+  const answerPrompt = (id: string, answer: PromptAnswer) => {
+    pending.get(id)?.resolve(answer)
+    pending.delete(id)
+  }
+
+  const cancelPrompts = (sessionId: string) => {
+    for (const [id, prompt] of pending) {
+      if (prompt.sessionId !== sessionId) continue
+      answerPrompt(id, null)
+      emit('prompt:cancel', id)
+    }
+  }
+
+  // --- Sessions and transfers -----------------------------------------------------------
+
+  const need = (id: string): Session => {
+    const session = sessions.get(id)
+    if (!session) throw new AppError('EFAIL', 'Not connected')
+    return session
+  }
+
+  const transfers = new TransferManager(
+    (transfer) => emit('transfer:update', transfer),
+    async (names) => !!(await askFor()({ kind: 'overwrite', title: '', names })),
+  )
+
+  /** Files that were downloaded for a drag, so that a drop inside the app can move them. */
+  const dragged = new Map<string, { sessionId: string; path: string }>()
+
+  const connect = (id: string, profile: Profile, size: { cols: number; rows: number }) => {
+    sessions.get(id)?.close()
+    const session = new Session(
+      profile,
+      size,
+      {
+        knownHosts,
+        ask: (request) => {
+          // Offer to save a secret only if there is a place for it.
+          const canSave = canStoreSecrets() && !!profiles.get(profile.id)
+          return askFor(id)(
+            request.kind === 'fields' ? { ...request, canSave: canSave && request.canSave } : request,
+          )
+        },
+        findProfile: (profileId) => profiles.get(profileId),
+        secret: (profileId, key) => profiles.secret(profileId, key),
+        remember: (p, key, value) => {
+          if (profiles.get(p.id)) profiles.patchSecrets(p.id, { [key]: value })
+        },
+      },
+      {
+        state: (state) => {
+          // Ignore the old connection if the tab was already reconnected.
+          if (sessions.get(id) !== session) return
+          if (state.status === 'closed') {
+            sessions.delete(id)
+            cancelPrompts(id)
+          }
+          emit('session:state', id, state)
+        },
+        data: (data) => emit('session:data', id, data),
+        cwd: (path) => emit('session:cwd', id, path),
+        stats: (stats) => emit('session:stats', id, stats),
+        info: (info) => emit('session:info', id, info),
+      },
+    )
+    sessions.set(id, session)
+    void session.connect()
+  }
+
+  const upload = async (id: string, localPaths: string[], remoteDir: string) => {
+    const session = need(id)
+    const uploads: string[] = []
+    for (const path of localPaths) {
+      const origin = dragged.get(path)
+      if (origin?.sessionId !== id) uploads.push(path)
+      else if (posix.dirname(origin.path) !== remoteDir) {
+        // Dragged from one folder of a server to another one: move instead of uploading.
+        await remote.rename(session, origin.path, posix.join(remoteDir, posix.basename(origin.path)))
+      }
+    }
+    if (uploads.length) await transfers.upload(session, id, uploads, remoteDir)
+  }
+
+  const calls: Handlers<IpcCalls> = {
+    'app:info': () => ({
+      platform: process.platform,
+      version: app.getVersion(),
+      canStoreSecrets: canStoreSecrets(),
+    }),
+    'app:pickKeyFile': async () => {
+      const result = await dialog.showOpenDialog(window, {
+        defaultPath: join(homedir(), '.ssh'),
+        properties: ['openFile', 'showHiddenFiles'],
+      })
+      return result.filePaths[0] ?? null
+    },
+    'app:clipboardRead': () => clipboard.readText(),
+    'app:clipboardWrite': (text) => clipboard.writeText(text),
+    'app:setAppearance': ({ background, foreground }) => {
+      window.setBackgroundColor(background)
+      if (process.platform !== 'darwin') {
+        window.setTitleBarOverlay({ color: background, symbolColor: foreground, height: 43 })
+      }
+    },
+    'app:setDirtyCount': setDirtyCount,
+
+    'profiles:list': () => profiles.list(),
+    'profiles:save': (profile, secrets) => {
+      profiles.save(profile, secrets)
+      return profiles.list()
+    },
+    'profiles:delete': (id) => {
+      profiles.delete(id)
+      return profiles.list()
+    },
+
+    'session:connect': connect,
+    'session:close': (id) => {
+      const session = sessions.get(id)
+      session?.close()
+    },
+
+    'fs:list': (id, path) => remote.list(need(id), path),
+    'fs:mtimes': (id, paths) => remote.mtimes(need(id), paths),
+    'fs:resolve': (id, path) => remote.resolvePath(need(id), path),
+    'fs:mkdir': (id, path) => remote.mkdir(need(id), path),
+    'fs:createFile': (id, path) => remote.createFile(need(id), path),
+    'fs:rename': (id, from, to) => remote.rename(need(id), from, to),
+    'fs:remove': (id, paths) => remote.remove(need(id), paths),
+    'fs:chmod': (id, path, mode) => remote.chmod(need(id), path, mode),
+    'fs:readText': async (id, path, sudo) => {
+      if (sudo) await remote.unlockSudo(need(id), askFor(id))
+      return remote.readText(need(id), path, sudo)
+    },
+    'fs:writeText': async (id, request) => {
+      if (request.sudo) await remote.unlockSudo(need(id), askFor(id))
+      return remote.writeText(need(id), request)
+    },
+
+    'transfer:upload': upload,
+    'transfer:pickAndUpload': async (id, remoteDir) => {
+      const { filePaths } = await dialog.showOpenDialog(window, {
+        properties: ['openFile', 'multiSelections', 'showHiddenFiles'],
+      })
+      if (filePaths.length) await transfers.upload(need(id), id, filePaths, remoteDir)
+    },
+    'transfer:download': async (id, remotePaths) => {
+      const { filePaths } = await dialog.showOpenDialog(window, {
+        defaultPath: app.getPath('downloads'),
+        properties: ['openDirectory', 'createDirectory'],
+      })
+      if (filePaths[0]) await transfers.download(need(id), id, remotePaths, filePaths[0])
+    },
+    'transfer:prepareDrag': async (id, remotePaths) => {
+      await mkdir(dragDir, { recursive: true })
+      const target = await mkdtemp(join(dragDir, 'drag-'))
+      const local = await transfers.download(need(id), id, remotePaths, target)
+      local.forEach((path, i) => {
+        dragged.set(path, { sessionId: id, path: remotePaths[i] as string })
+      })
+      return local
+    },
+    'transfer:cancel': (id) => transfers.cancel(id),
+  }
+
+  const sends: Handlers<IpcSends> = {
+    'session:write': (id, data) => sessions.get(id)?.write(data),
+    'session:resize': (id, cols, rows) => sessions.get(id)?.resize(cols, rows),
+    'session:ack': (id, bytes) => sessions.get(id)?.ack(bytes),
+    'transfer:startDrag': (files) => {
+      // Only files that this process prepared itself may leave the window.
+      const [file] = files
+      if (!file || !files.every((f) => dragged.has(f))) return
+      window.webContents.startDrag({
+        file,
+        files,
+        icon: nativeImage.createFromBuffer(Buffer.from(DRAG_ICON, 'base64')),
+      })
+    },
+    'prompt:answer': answerPrompt,
+  }
+
+  // --- Wiring -----------------------------------------------------------------------------
+
+  /** Only our own top-level page may talk to the main process. */
+  const isTrusted = (event: IpcMainEvent | IpcMainInvokeEvent) =>
+    event.senderFrame !== null && event.senderFrame === window.webContents.mainFrame
+
+  ipcMain.handle(
+    'termside:call',
+    async (event, channel: string, ...args: unknown[]): Promise<IpcResult<unknown>> => {
+      if (!isTrusted(event) || !Object.hasOwn(calls, channel)) throw new Error('Unknown call')
+      const handler = calls[channel as keyof IpcCalls] as (...args: unknown[]) => unknown
+      try {
+        return { ok: true, value: await handler(...args) }
+      } catch (error) {
+        const { code, message } = toAppError(error)
+        return { ok: false, code, message }
+      }
+    },
+  )
+
+  ipcMain.on('termside:send', (event, channel: string, ...args: unknown[]) => {
+    if (!isTrusted(event) || !Object.hasOwn(sends, channel)) return
+    ;(sends[channel as keyof IpcSends] as (...args: unknown[]) => void)(...args)
+  })
+
+  return {
+    closeAll() {
+      for (const session of [...sessions.values()]) session.close()
+      ipcMain.removeHandler('termside:call')
+      ipcMain.removeAllListeners('termside:send')
+    },
+  }
+}
+
+export const dragDirectory = () => join(tmpdir(), `termside-${process.pid}`)
