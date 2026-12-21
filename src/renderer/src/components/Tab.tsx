@@ -1,6 +1,6 @@
 import type { IDockviewPanelHeaderProps } from 'dockview-react'
 import { FileText, X } from 'lucide-react'
-import { closePanel, type EditorParams } from '../lib/actions'
+import { closePanel, type EditorParams, targetOf } from '../lib/actions'
 import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
@@ -9,11 +9,11 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<EditorParams>) {
   const session = useStore((s) => s.sessions[params.sessionId])
   const dirty = useStore((s) => s.dirtyPanels.includes(api.id))
   const close = () => void closePanel(api.id)
-  const target = session && `${session.profile.username}@${session.profile.host}`
+  const target = session && targetOf(session.profile)
   return (
     <div
       className="tab"
-      title={params.path ? `${target}:${params.path}` : target}
+      title={params.path ? `${target}: ${params.path}` : target}
       onAuxClick={(event) => {
         if (event.button === 1) close()
       }}

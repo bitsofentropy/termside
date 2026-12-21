@@ -24,6 +24,11 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   - `probe.ts` – shell loop on the server that reports stats and the working directory
   - `remote-fs.ts` – file operations and editing, including sudo
   - `transfers.ts` – uploads and downloads with progress and cancellation
+  - `forwards.ts`, `socks.ts` – port forwarding per saved connection, shared by its sessions
+  - `ssh-config.ts`, `config-import.ts` – reads OpenSSH configurations and turns hosts into connections
+- `src/main/host.ts` – what servers and this computer have in common: a terminal, files, commands
+- `src/main/local` – local terminals. `local-files.ts` offers local files like an SFTP channel, so that
+  `remote-fs.ts` and `transfers.ts` work for both.
 - `src/main/ipc.ts` – connects the SSH code with the renderer; prompts, drag and drop
 - `src/main/store.ts` – saved connections and encrypted secrets
 - `src/preload` – minimal bridge, no logic
@@ -44,6 +49,10 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - IPC errors are returned as values with a `code`; use `call()` in the renderer, which throws them.
 - A panel's session id connects terminals, editors, the file tree and the status bar. A connection
   is closed when its last panel is closed.
+- The layout of the tabs is saved in the renderer (`lib/workspace.ts`). Restored sessions are `idle` and
+  connect when one of their tabs becomes visible, so that a start does not ask for many passwords.
+- A local terminal is a session whose profile has `local: true`. Paths use `/` in the whole app, also on
+  Windows; only `src/main/local` converts them.
 - UI texts live in `lib/i18n.ts` in English and German. Both must always be complete (type-checked).
 - Colors come from the CSS variables in `styles.css`. Check changes in the dark and light theme.
 - App shortcuts use Ctrl+Shift (Cmd on macOS), because plain Ctrl belongs to the shell.

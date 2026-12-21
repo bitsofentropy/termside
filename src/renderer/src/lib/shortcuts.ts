@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { closePanel, duplicateActive, editProfile, nextPanel } from './actions'
+import { closePanel, duplicateActive, editProfile, nextPanel, openLocal } from './actions'
 import { get, updateSettings, useStore } from './store'
 
 const isMac = () => get().platform === 'darwin'
@@ -17,6 +17,7 @@ const shortcuts: Record<string, () => void> = {
   d: () => duplicateActive('right'),
   e: () => duplicateActive('below'),
   n: () => editProfile(),
+  l: openLocal,
   w: () => void closePanel(get().activePanel),
   b: () => updateSettings({ sidebarOpen: !get().settings.sidebarOpen }),
 }

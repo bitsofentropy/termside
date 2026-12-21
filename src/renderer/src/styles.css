@@ -729,6 +729,7 @@ button:disabled {
   animation: pulse 0.9s ease-in-out infinite alternate;
 }
 
+.dot.idle,
 .dot.closed {
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--text-3);
@@ -1433,4 +1434,125 @@ button:disabled {
     animation-duration: 0s !important;
     transition: none !important;
   }
+}
+
+/* --- Port forwarding -------------------------------------------------------------------- */
+
+.status-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.status-button.forwards.failed svg {
+  color: var(--warning);
+}
+
+.forward-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forward {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.forward small.error-text {
+  color: var(--critical);
+  white-space: normal;
+}
+
+.forward small svg {
+  vertical-align: -2px;
+}
+
+.switch {
+  appearance: none;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--border-strong);
+  transition: background 0.12s;
+}
+
+.switch::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.12s;
+}
+
+.switch:checked {
+  background: var(--accent-solid);
+}
+
+.switch:checked::before {
+  translate: 14px;
+}
+
+/* --- Local terminal ---------------------------------------------------------------------- */
+
+.connection.local {
+  flex: none;
+  width: 100%;
+}
+
+.connection.local .avatar {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+/* --- Import ------------------------------------------------------------------------------ */
+
+.import-list {
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-host {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  accent-color: var(--accent);
+}
+
+.import-host:hover {
+  background: var(--hover);
+}
+
+.import-host.exists strong {
+  color: var(--text-3);
+}
+
+.import-host .import-warning {
+  white-space: normal;
+}
+
+.import-warning svg {
+  color: var(--warning);
+  vertical-align: -2px;
+}
+
+.modal-body code {
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
 }

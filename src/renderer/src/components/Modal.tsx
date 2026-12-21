@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react'
+import { focusTerminal } from '../lib/actions'
 
 interface Props {
   title: ReactNode
@@ -18,7 +19,9 @@ export function Modal({ title, tone, children, actions, onClose, onSubmit }: Pro
     element?.showModal()
     return () => {
       element?.close()
-      before?.focus?.()
+      // After a button of the window frame or a menu, users want to continue in the terminal.
+      if (!before?.isConnected || before.closest('.titlebar, .statusbar')) focusTerminal()
+      else before.focus()
     }
   }, [])
   return (

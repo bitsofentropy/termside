@@ -1,5 +1,8 @@
 import type {
   DirListing,
+  Forward,
+  ForwardView,
+  ImportPreview,
   Profile,
   PromptAnswer,
   PromptRequest,
@@ -25,8 +28,19 @@ export interface IpcCalls {
   'profiles:save': (profile: Profile, secrets: SecretsPatch) => Profile[]
   'profiles:delete': (id: string) => Profile[]
 
+  /** Reads ~/.ssh/config if no path is given. */
+  'sshConfig:read': (path?: string) => ImportPreview
+  'sshConfig:import': (
+    path: string,
+    aliases: string[],
+    group: string,
+  ) => { profiles: Profile[]; count: number }
+
   'session:connect': (id: string, profile: Profile, size: { cols: number; rows: number }) => void
   'session:close': (id: string) => void
+
+  'forwards:get': (profileId: string) => ForwardView[]
+  'forwards:set': (profileId: string, forwards: Forward[]) => void
 
   'fs:list': (id: string, path: string) => DirListing
   'fs:mtimes': (id: string, paths: string[]) => (number | null)[]
@@ -64,6 +78,7 @@ export interface IpcEvents {
   'session:cwd': (id: string, path: string) => void
   'session:stats': (id: string, stats: ServerStats) => void
   'session:info': (id: string, info: ServerInfo) => void
+  'forwards:update': (profileId: string, forwards: ForwardView[]) => void
   'transfer:update': (transfer: Transfer) => void
   'prompt:request': (request: PromptRequest) => void
   'prompt:cancel': (promptId: string) => void

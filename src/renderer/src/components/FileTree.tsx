@@ -31,6 +31,7 @@ import { changeDirectory, openEditor } from '../lib/actions'
 import { call } from '../lib/api'
 import {
   dragOut,
+  hasSudo,
   navigate,
   navigateTo,
   patchTree,
@@ -74,6 +75,7 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
   const { root, selected } = tree
   const connected = useStore((s) => s.sessions[id]?.status === 'connected')
   const cwd = useStore((s) => s.sessions[id]?.cwd)
+  const local = useStore((s) => s.sessions[id]?.profile.local)
   const showHidden = useStore((s) => s.settings.showHidden)
   const [editingPath, setEditingPath] = useState<string>()
   const [dropDir, setDropDir] = useState<string>()
@@ -186,7 +188,7 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
 
     const items: (MenuItem | 'separator')[] = []
     if (single) items.push({ label: t('open'), icon: <FileText />, run: () => open(single) })
-    if (single?.kind === 'file') {
+    if (single?.kind === 'file' && hasSudo(id)) {
       items.push({
         label: t('openWithSudo'),
         icon: <ShieldCheck />,
@@ -200,16 +202,22 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
         run: () => changeDirectory(id, dir),
       })
     }
-    if (paths.length) {
+    if (paths.length && !local) {
       items.push({
         label: t('download'),
         icon: <Download />,
         run: () => run(call('transfer:download', id, paths)),
       })
     }
+    if (!local) {
+      items.push({
+        label: t('upload'),
+        icon: <Upload />,
+        run: () => run(call('transfer:pickAndUpload', id, dir), dir),
+      })
+    }
+    if (items.length) items.push('separator')
     items.push(
-      { label: t('upload'), icon: <Upload />, run: () => run(call('transfer:pickAndUpload', id, dir), dir) },
-      'separator',
       { label: t('newFile'), icon: <FilePlus />, run: () => void create('file', dir) },
       { label: t('newFolder'), icon: <FolderPlus />, run: () => void create('dir', dir) },
     )
@@ -368,15 +376,17 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
           <RefreshCw size={13} />
         </button>
         <span className="spacer" />
-        <button
-          type="button"
-          className="icon-button small"
-          title={t('upload')}
-          disabled={!root}
-          onClick={() => root && run(call('transfer:pickAndUpload', id, root), root)}
-        >
-          <Upload size={14} />
-        </button>
+        {!local && (
+          <button
+            type="button"
+            className="icon-button small"
+            title={t('upload')}
+            disabled={!root}
+            onClick={() => root && run(call('transfer:pickAndUpload', id, root), root)}
+          >
+            <Upload size={14} />
+          </button>
+        )}
         <button
           type="button"
           className="icon-button small"
@@ -456,7 +466,7 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
           </div>
         )}
       </div>
-      {dropDir && <div className="drop-hint">{t('dropHere', dropDir)}</div>}
+      {dropDir && <div className="drop-hint">{t(local ? 'copyHere' : 'dropHere', dropDir)}</div>}
     </div>
   )
 }

@@ -1,10 +1,12 @@
 import type { DockviewApi } from 'dockview-react'
+import { COLORS } from '../../../shared/colors'
 import type { Profile } from '../../../shared/types'
 import { call, on, send } from './api'
-import { dropTree, getTree, navigate, navigateTo, refresh } from './files'
+import { dropTree, getTree, navigate, navigateTo, refresh, report } from './files'
 import { basename, parseTarget, shellQuote } from './format'
 import { t } from './i18n'
 import { confirm, get, set, toast, updateSession } from './store'
+import { rememberWorkspace, restoreWorkspace } from './workspace'
 
 export type Direction = 'right' | 'below'
 export interface TerminalParams {
@@ -16,13 +18,14 @@ export interface EditorParams {
   sudo: boolean
 }
 
-export const COLORS = ['#5b8cff', '#22b8a6', '#8bc34a', '#f0b429', '#f2784b', '#e5567a', '#a87bff', '#8a94a8']
-
 const HISTORY = 60
 
 let dock: DockviewApi | undefined
-/** Lets other parts of the app put the cursor into a terminal. */
-export const terminalFocus = new Map<string, () => void>()
+/** The terminals by their session, for other parts of the app. */
+export const terminals = new Map<string, { focus(): void; connect(): void }>()
+
+/** Does nothing if the active tab is an editor. */
+export const focusTerminal = () => terminals.get(get().activePanel ?? '')?.focus()
 
 export function attachDock(api: DockviewApi): void {
   dock = api
@@ -42,6 +45,24 @@ export function attachDock(api: DockviewApi): void {
       return { sessions }
     })
   })
+  void started.then(() => {
+    if (get().settings.restoreTabs) restoreWorkspace(api)
+    rememberWorkspace(api) // not earlier, or the empty start would replace the saved tabs
+  })
+}
+
+/** Connects a session again, or for the first time after its tabs were restored. */
+export function connectSession(id: string): void {
+  const session = get().sessions[id]
+  if (!session) return
+  updateSession(id, { status: 'connecting', error: undefined })
+  const terminal = terminals.get(id)
+  if (terminal) terminal.connect()
+  // A terminal that is still being created connects by itself. Without one, an editor needs
+  // the connection.
+  else if (!dock?.getPanel(id)) {
+    void call('session:connect', id, session.profile, { cols: 80, rows: 24 }).catch(report)
+  }
 }
 
 export function newProfile(patch: Partial<Profile> = {}): Profile {
@@ -58,7 +79,26 @@ export function newProfile(patch: Partial<Profile> = {}): Profile {
   }
 }
 
-export const profileLabel = (p: Profile) => p.name || `${p.username}@${p.host}`
+/** The host is not a valid name, so that it never equals the target of a real connection. */
+export const LOCAL: Profile = {
+  id: 'local',
+  name: '',
+  group: '',
+  host: '',
+  port: 0,
+  username: '',
+  auth: 'agent',
+  color: '#8a94a8',
+  local: true,
+}
+
+export const openLocal = () => openSession(LOCAL)
+
+export const profileLabel = (p: Profile) => (p.local ? t('localTerminal') : p.name || targetOf(p))
+
+/** What a connection leads to, independent of its name. */
+export const targetOf = (p: Profile) =>
+  p.local ? t('thisComputer') : `${p.username}@${p.host}${p.port === 22 ? '' : `:${p.port}`}`
 
 export function openSession(profile: Profile, direction?: Direction): void {
   if (!dock) return
@@ -147,11 +187,27 @@ export function changeDirectory(sessionId: string, path: string): void {
   // The leading space keeps the command out of the history of most shells.
   send('session:write', sessionId, ` cd ${shellQuote(path)}\r`)
   dock?.getPanel(sessionId)?.api.setActive()
-  terminalFocus.get(sessionId)?.()
+  terminals.get(sessionId)?.focus()
 }
 
 export function editProfile(profile?: Profile): void {
   set({ dialog: { kind: 'profile', profile: profile ?? newProfile(), isNew: !profile } })
+}
+
+export async function openForwards(profile: Profile): Promise<void> {
+  const forwards = await call('forwards:get', profile.id)
+  set((s) => ({
+    forwards: { ...s.forwards, [profile.id]: forwards },
+    dialog: { kind: 'forwards', profile },
+  }))
+}
+
+export async function openImport(): Promise<void> {
+  try {
+    set({ dialog: { kind: 'import', preview: await call('sshConfig:read') } })
+  } catch (error) {
+    report(error)
+  }
 }
 
 export async function deleteProfile(profile: Profile): Promise<void> {
@@ -170,7 +226,7 @@ export function setCwd(sessionId: string, path: string): void {
 }
 
 /** Connects the messages of the main process with the store. */
-export async function init(): Promise<void> {
+async function init(): Promise<void> {
   on('session:state', (id, state) => {
     updateSession(id, { error: undefined, ...state })
     // Shows the home folder even if the server cannot report a working directory.
@@ -187,6 +243,9 @@ export async function init(): Promise<void> {
       history: stats.cpu === undefined ? history : [...history.slice(1 - HISTORY), sample],
     })
   })
+  on('forwards:update', (profileId, forwards) =>
+    set((s) => ({ forwards: { ...s.forwards, [profileId]: forwards } })),
+  )
   on('transfer:update', (transfer) => {
     set((s) => ({
       transfers: s.transfers.some((x) => x.id === transfer.id)
@@ -205,3 +264,5 @@ export async function init(): Promise<void> {
     toast(String(error), 'error')
   }
 }
+
+const started = init()

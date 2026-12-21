@@ -6,11 +6,14 @@
  *   APP=<path>                  tests a packaged executable instead of the build in out/
  */
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import electronPath from 'electron'
 import { _electron, type Page } from 'playwright-core'
-import { startSshd } from './sshd.ts'
+import { freePort, startSshd } from './sshd.ts'
 
 const server = await startSshd()
 const work = realpathSync(mkdtempSync(join(server.dir, 'work-')))
@@ -20,16 +23,37 @@ writeFileSync(join(work, 'project', 'config', 'nested.txt'), 'nested')
 const outside = join(work, 'from-desktop.txt')
 writeFileSync(outside, 'dropped')
 
-const app = await _electron.launch({
-  executablePath: process.env.APP ?? (electronPath as unknown as string),
-  args: [
-    ...(process.env.APP ? [] : ['.']),
-    '--lang=en-US',
-    // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
-    ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
-  ],
-  env: { ...process.env, TERMSIDE_DATA_DIR: join(server.dir, 'data') } as Record<string, string>,
-})
+const home = join(server.dir, 'home')
+mkdirSync(join(home, '.ssh'), { recursive: true })
+writeFileSync(
+  join(home, '.ssh', 'config'),
+  `Host inner
+  HostName localhost
+  ProxyJump entry
+Host entry inner
+  HostName 127.0.0.1
+  Port ${server.port}
+  User ${server.username}
+  IdentityFile ${server.keyPath}
+Host legacy
+  ProxyCommand nc %h %p
+`,
+)
+
+const launch = () =>
+  _electron.launch({
+    executablePath: process.env.APP ?? (electronPath as unknown as string),
+    args: [
+      ...(process.env.APP ? [] : ['.']),
+      '--lang=en-US',
+      // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
+      ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
+    ],
+    env: { ...process.env, HOME: home, TERMSIDE_DATA_DIR: join(server.dir, 'data') } as Record<
+      string,
+      string
+    >,
+  })
 
 const step = (name: string) => console.log(`✓ ${name}`)
 let shots = 0
@@ -48,15 +72,20 @@ const eventually = async (check: () => boolean | Promise<boolean>, what: string)
   assert.fail(`Timed out: ${what}`)
 }
 
-const page = await app.firstWindow()
 const problems: string[] = []
-page.on('pageerror', (error) => problems.push(String(error)))
-page.on('console', (message) => {
-  if (message.type() === 'error') problems.push(message.text())
-})
+const openWindow = async () => {
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(10_000)
+  page.on('pageerror', (error) => problems.push(String(error)))
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') problems.push(message.text())
+  })
+  return page
+}
+let app = await launch()
+let page = await openWindow()
 
 try {
-  page.setDefaultTimeout(10_000)
   const row = (name: string) => page.locator('.row', { has: page.getByText(name, { exact: true }) })
   const path = () => page.locator('.path-input').inputValue()
 
@@ -64,7 +93,7 @@ try {
   await shot(page, 'welcome')
 
   // Create a connection
-  await page.locator('.card.add').click()
+  await page.locator('.card.add', { hasText: 'New connection' }).click()
   await page.locator('input[name=host]').fill('127.0.0.1')
   await page.locator('input[name=port]').fill(String(server.port))
   await page.locator('input[name=username]').fill(server.username)
@@ -137,8 +166,11 @@ try {
       await shot(page, 'drop')
     }
   }
-  await eventually(() => existsSync(join(work, 'project', 'config', 'from-desktop.txt')), 'upload by drop')
-  assert.equal(readFileSync(join(work, 'project', 'config', 'from-desktop.txt'), 'utf8'), 'dropped')
+  const uploaded = join(work, 'project', 'config', 'from-desktop.txt')
+  await eventually(
+    () => existsSync(uploaded) && readFileSync(uploaded, 'utf8') === 'dropped',
+    'upload by drop',
+  )
   step('uploads files that are dropped onto a folder')
 
   // Drag a folder out. The native part is replaced because it needs a real desktop.
@@ -192,6 +224,36 @@ try {
   await eventually(async () => (await path()) === `${work}/project`, 'the tree switches with the terminal')
   step('shows two connections side by side')
 
+  // Port forwarding
+  const web = createServer((_request, response) => response.end('hello from the server')).listen(
+    0,
+    '127.0.0.1',
+  )
+  await once(web, 'listening')
+  const webPort = (web.address() as { port: number }).port
+  const localPort = await freePort()
+  await page.getByRole('button', { name: 'Port forwarding' }).click()
+  await page.locator('input[name=bindPort]').fill(String(localPort))
+  await page.locator('input[name=targetPort]').fill(String(webPort))
+  await page.locator('input[name=forwardName]').fill('Website')
+  await page.getByRole('button', { name: 'Add' }).click()
+  await page.locator('.forward', { hasText: 'Active' }).waitFor()
+  const url = `http://127.0.0.1:${localPort}/`
+  assert.equal(await (await fetch(url, { headers: { connection: 'close' } })).text(), 'hello from the server')
+  await page.locator('input[name=bindPort]').fill(String(webPort))
+  await page.locator('input[name=targetPort]').fill('80')
+  await page.getByRole('button', { name: 'Add' }).click()
+  await page.getByText('The port is already in use.').waitFor()
+  await shot(page, 'forwards')
+  await page.locator('.forward', { hasText: 'in use' }).getByTitle('Delete').click()
+  await page.getByRole('switch').click()
+  await page.locator('.forward', { hasText: 'Active' }).waitFor({ state: 'detached' })
+  await assert.rejects(fetch(url))
+  await page.getByRole('switch').click()
+  await page.locator('.forward', { hasText: 'Active' }).waitFor()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  step('forwards ports')
+
   // End of a session and reconnect
   await page.keyboard.type('exit\n')
   await page.getByText('Session ended').waitFor()
@@ -199,7 +261,28 @@ try {
   await page.keyboard.press('Enter')
   await page.locator('.terminal-closed').waitFor({ state: 'detached' })
   await eventually(async () => (await page.locator('.tab .dot.connected').count()) === 2, 'reconnected')
-  step('reconnects with Enter')
+  assert.equal(await (await fetch(url, { headers: { connection: 'close' } })).text(), 'hello from the server')
+  web.close()
+  step('reconnects with Enter and keeps the ports forwarded')
+
+  // Import of an SSH configuration
+  await page.getByRole('tab', { name: 'Connections' }).click()
+  await page.getByTitle('Import from SSH config').click()
+  const item = (name: string) => page.locator('.import-host', { has: page.getByText(name, { exact: true }) })
+  await item('entry').getByText('Already saved').waitFor()
+  assert(await item('inner').getByRole('checkbox').isChecked())
+  assert(!(await item('legacy').getByRole('checkbox').isChecked()), 'ProxyCommand is not suggested')
+  await page.locator('input[name=importGroup]').fill('Imported')
+  await shot(page, 'import')
+  await page.getByRole('button', { name: 'Import (1)' }).click()
+  const tabs = await page.locator('.tab').count()
+  await page.locator('.connection', { hasText: 'inner' }).dblclick()
+  await page.getByRole('button', { name: 'Trust & connect' }).click()
+  await eventually(
+    async () => (await page.locator('.tab .dot.connected').count()) === tabs + 1,
+    'connection through the imported jump host',
+  )
+  step('imports hosts and connects through their jump host')
 
   // Settings
   await page.getByTitle('Settings').click()
@@ -210,6 +293,79 @@ try {
   await page.getByRole('button', { name: 'Schließen', exact: true }).last().click()
   await shot(page, 'light')
   step('switches theme and language')
+
+  // Restart: three connections in two groups, and an editor in front of a terminal
+  const dots = (status: string) => page.locator(`.tab .dot.${status}`).count()
+  await page.locator('.tab').first().click()
+  await page.getByRole('tab', { name: 'Dateien' }).click()
+  await page.locator('.path-input').fill(join(work, 'project'))
+  await page.locator('.path-input').press('Enter')
+  await row('app.yaml').dblclick()
+  await page.locator('.cm-content').waitFor()
+  const before = await page.locator('.tab-title').allTextContents()
+  const groups = await page.locator('.dv-groupview').count()
+  await app.close()
+
+  app = await launch()
+  page = await openWindow()
+  await page.locator('.cm-content').waitFor()
+  assert.deepEqual(await page.locator('.tab-title').allTextContents(), before)
+  assert.equal(await page.locator('.dv-groupview').count(), groups)
+  // The editor needs the connection of the terminal behind it.
+  await eventually(async () => (await dots('connected')) === 2, 'visible tabs are connected')
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(await dots('idle'), 1, 'a hidden tab waits')
+  await shot(page, 'restored')
+  await page.locator('.tab', { has: page.locator('.dot.idle') }).click()
+  await eventually(async () => (await dots('connected')) === 3, 'a tab connects when it is opened')
+  step('restores tabs, splits and editors after a restart')
+
+  // Without its terminal, an editor has to connect by itself.
+  await page.locator('.tab').first().hover()
+  await page.locator('.tab').first().locator('.tab-close').click()
+  await eventually(async () => (await page.locator('.tab').count()) === before.length - 1, 'closed terminal')
+  await page.locator('.tab', { hasText: 'app.yaml' }).click()
+  await app.close()
+  app = await launch()
+  page = await openWindow()
+  await page.locator('.cm-content').waitFor()
+  await page.locator('.row').first().waitFor() // the file tree uses the same connection
+  step('restores an editor without a terminal')
+
+  await page.getByTitle('Einstellungen').click()
+  await page.getByLabel('Tabs beim Start wiederherstellen').uncheck()
+  await app.close()
+  app = await launch()
+  page = await openWindow()
+  await page.locator('.welcome').waitFor()
+  assert.equal(await page.locator('.tab').count(), 0)
+  step('starts empty if tabs are not restored')
+
+  // Local terminal
+  await page.locator('.welcome').getByRole('button', { name: 'Lokales Terminal' }).click()
+  await page.locator('.tab .dot.connected').waitFor()
+  await page.locator('.status-server').getByText(hostname()).waitFor()
+  assert.equal(await page.locator('.status-button.forwards').count(), 0)
+  await page.keyboard.type(`cd ${join(work, 'project')} && echo local > made-locally`)
+  await page.keyboard.press('Enter')
+  await row('made-locally').dblclick()
+  await page.locator('.cm-content', { hasText: 'local' }).waitFor()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('edited')
+  await page.keyboard.press('Control+s')
+  const made = join(work, 'project', 'made-locally')
+  await eventually(() => readFileSync(made, 'utf8') === 'local\nedited', 'saved local file')
+  await page.keyboard.press('Control+Shift+L')
+  await eventually(async () => (await dots('connected')) === 2, 'second local terminal')
+  await page.locator('.meter', { hasText: 'RAM' }).waitFor()
+  await shot(page, 'local')
+  await page.keyboard.type('exit')
+  await page.keyboard.press('Enter')
+  await page.locator('.terminal-closed').waitFor()
+  step('opens local terminals with files and editor')
+  await page.getByRole('tab', { name: 'Verbindungen' }).click()
+  await page.locator('.connection.local').waitFor()
+  await shot(page, 'local-list')
 
   assert.deepEqual(problems, [], 'no errors in the console')
   step('no errors in the console')

@@ -1,5 +1,6 @@
 import {
   ArrowDownUp,
+  Cable,
   Check,
   Cpu,
   HardDrive,
@@ -10,6 +11,8 @@ import {
   X,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import type { Profile } from '../../../shared/types'
+import { openForwards, targetOf } from '../lib/actions'
 import { call } from '../lib/api'
 import { formatBytes, formatUptime } from '../lib/format'
 import { useT } from '../lib/i18n'
@@ -133,6 +136,24 @@ function Transfers() {
   )
 }
 
+function Forwards({ profile }: { profile: Profile }) {
+  const t = useT()
+  const forwards = useStore((s) => s.forwards[profile.id])
+  const active = forwards?.filter((f) => f.state === 'active').length ?? 0
+  const failed = forwards?.some((f) => f.state === 'failed')
+  return (
+    <button
+      type="button"
+      className={`status-button forwards ${failed ? 'failed' : ''}`}
+      title={failed ? `${t('forwards')}: ${t('forwardFailed')}` : t('forwards')}
+      onClick={() => openForwards(profile)}
+    >
+      {failed ? <TriangleAlert size={13} /> : <Cable size={14} />}
+      {active > 0 && active}
+    </button>
+  )
+}
+
 export function StatusBar() {
   const t = useT()
   const session = useStore((s) => s.sessions[s.activeSession ?? ''])
@@ -148,7 +169,7 @@ export function StatusBar() {
             className={`dot ${session.status}`}
             style={{ '--dot': session.profile.color } as React.CSSProperties}
           />
-          <strong>{session.info?.hostname || session.profile.host}</strong>
+          <strong>{session.info?.hostname || targetOf(session.profile)}</strong>
           <span className="muted">
             {session.status === 'connected'
               ? session.info?.os
@@ -202,7 +223,10 @@ export function StatusBar() {
           </div>
         </>
       )}
-      <Transfers />
+      <div className="status-actions">
+        {session && !session.profile.local && <Forwards profile={session.profile} />}
+        <Transfers />
+      </div>
     </footer>
   )
 }

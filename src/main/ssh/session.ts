@@ -1,16 +1,24 @@
 import type { Duplex } from 'node:stream'
-import ssh2, { type ClientChannel, type Client as ClientType, type SFTPWrapper } from 'ssh2'
+import ssh2, {
+  type AcceptConnection,
+  type ClientChannel,
+  type Client as ClientType,
+  type RejectConnection,
+  type SFTPWrapper,
+  type TcpConnectionDetails,
+} from 'ssh2'
 import type { Profile, ProfileSecrets, ServerInfo, ServerStats, SessionState } from '../../shared/types'
 import { AppError } from '../errors'
+import type { TerminalHost } from '../host'
 import { type Ask, agentSocket, createAuthHandler } from './auth'
 import type { KnownHosts } from './known-hosts'
 import { PROBE_COMMAND, ProbeParser } from './probe'
 
 const CONNECT_TIMEOUT = 20_000
-const STATS_INTERVAL = 2_000
+export const STATS_INTERVAL = 2_000
 /** Reading from the server pauses while the terminal is this far behind. */
-const HIGH_WATER = 1024 * 1024
-const LOW_WATER = 256 * 1024
+export const HIGH_WATER = 1024 * 1024
+export const LOW_WATER = 256 * 1024
 
 export interface SessionDeps {
   knownHosts: KnownHosts
@@ -29,7 +37,7 @@ export interface SessionEvents {
 }
 
 /** One SSH connection with an interactive shell, SFTP access and server monitoring. */
-export class Session {
+export class Session implements TerminalHost {
   private clients: ClientType[] = []
   private shell?: ClientChannel
   private probe?: ClientChannel
@@ -41,6 +49,12 @@ export class Session {
   private lastCwd?: string
   private size: { cols: number; rows: number }
   sudoPassword?: string
+  private readonly listeners = new Map<string, (channel: ClientChannel) => void>()
+  private resolveClosed = () => {}
+  /** Resolves when the session ends, for work that would otherwise wait forever. */
+  readonly whenClosed = new Promise<void>((resolve) => {
+    this.resolveClosed = resolve
+  })
 
   constructor(
     readonly profile: Profile,
@@ -56,6 +70,7 @@ export class Session {
     try {
       const client = await this.openClient(this.profile, new Set())
       if (this.closed) return
+      client.on('tcp connection', this.onTcpConnection)
       await this.openShell(client)
       if (this.closed) return
       this.on.state({ status: 'connected' })
@@ -259,6 +274,50 @@ export class Session {
     return this.sftpPromise
   }
 
+  private onTcpConnection = (
+    details: TcpConnectionDetails,
+    accept: AcceptConnection<ClientChannel>,
+    reject: RejectConnection,
+  ): void => {
+    const listener = this.listeners.get(`${details.destIP}:${details.destPort}`)
+    if (listener) listener(accept())
+    else reject()
+  }
+
+  /** Opens a connection from the server to a target in its network. */
+  connectFromServer(host: string, port: number): Promise<ClientChannel> {
+    return new Promise((resolve, reject) => {
+      this.client().forwardOut('127.0.0.1', 0, host, port, (error, channel) =>
+        error ? reject(error) : resolve(channel),
+      )
+    })
+  }
+
+  /** Listens on a port of the server. Returns a function that stops listening. */
+  async listenOnServer(
+    host: string,
+    port: number,
+    listener: (channel: ClientChannel) => void,
+  ): Promise<() => Promise<void>> {
+    const client = this.client()
+    const key = `${host}:${port}`
+    if (this.listeners.has(key)) throw new AppError('EFAIL', `Port ${port} is already forwarded`)
+    this.listeners.set(key, listener)
+    try {
+      await new Promise<void>((resolve, reject) => {
+        client.forwardIn(host, port, (error) => (error ? reject(error) : resolve()))
+      })
+    } catch (error) {
+      this.listeners.delete(key)
+      throw error
+    }
+    return async () => {
+      this.listeners.delete(key)
+      if (this.closed) return
+      await new Promise<void>((resolve) => client.unforwardIn(host, port, () => resolve()))
+    }
+  }
+
   exec(command: string, input: string): Promise<{ code: number; stdout: Buffer; stderr: string }> {
     return new Promise((resolve, reject) => {
       this.client().exec(command, (error, channel) => {
@@ -286,6 +345,7 @@ export class Session {
     for (const timer of this.cwdTimers) clearTimeout(timer)
     // The target connection runs through the jump hosts, so close it first.
     for (const client of this.clients.reverse()) client.end()
+    this.resolveClosed()
     this.on.state({ status: 'closed', error })
   }
 }

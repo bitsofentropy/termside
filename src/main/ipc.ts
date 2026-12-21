@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
+import { homedir, tmpdir, userInfo } from 'node:os'
 import { join, posix } from 'node:path'
 import {
   app,
@@ -16,10 +16,16 @@ import {
 import type { IpcCalls, IpcEvents, IpcResult, IpcSends } from '../shared/ipc'
 import type { Profile, PromptAnswer } from '../shared/types'
 import { AppError, toAppError } from './errors'
-import type { Ask } from './ssh/auth'
+import type { TerminalHost } from './host'
+import { toNative } from './local/local-files'
+import { LocalSession } from './local/local-session'
+import { type Ask, agentSocket } from './ssh/auth'
+import { type ImportEnv, importHosts, previewImport } from './ssh/config-import'
+import { ForwardManager } from './ssh/forwards'
 import { KnownHosts } from './ssh/known-hosts'
 import * as remote from './ssh/remote-fs'
-import { Session } from './ssh/session'
+import { Session, type SessionEvents } from './ssh/session'
+import { SshConfig } from './ssh/ssh-config'
 import { TransferManager } from './ssh/transfers'
 import { ProfileStore } from './store'
 
@@ -54,7 +60,12 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
     decrypt: (data) => safeStorage.decryptString(Buffer.from(data, 'base64')),
   })
   const knownHosts = new KnownHosts(join(dataDir, 'known-hosts.json'))
-  const sessions = new Map<string, Session>()
+  const sessions = new Map<string, TerminalHost>()
+  const forwards = new ForwardManager(
+    join(dataDir, 'forwards.json'),
+    (profileId) => !!profiles.get(profileId),
+    (profileId, views) => emit('forwards:update', profileId, views),
+  )
 
   // --- Prompts -----------------------------------------------------------------------
 
@@ -84,7 +95,7 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
 
   // --- Sessions and transfers -----------------------------------------------------------
 
-  const need = (id: string): Session => {
+  const need = (id: string): TerminalHost => {
     const session = sessions.get(id)
     if (!session) throw new AppError('EFAIL', 'Not connected')
     return session
@@ -100,40 +111,44 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
 
   const connect = (id: string, profile: Profile, size: { cols: number; rows: number }) => {
     sessions.get(id)?.close()
-    const session = new Session(
-      profile,
-      size,
-      {
-        knownHosts,
-        ask: (request) => {
-          // Offer to save a secret only if there is a place for it.
-          const canSave = canStoreSecrets() && !!profiles.get(profile.id)
-          return askFor(id)(
-            request.kind === 'fields' ? { ...request, canSave: canSave && request.canSave } : request,
-          )
-        },
-        findProfile: (profileId) => profiles.get(profileId),
-        secret: (profileId, key) => profiles.secret(profileId, key),
-        remember: (p, key, value) => {
-          if (profiles.get(p.id)) profiles.patchSecrets(p.id, { [key]: value })
-        },
+    const events: SessionEvents = {
+      state: (state) => {
+        // Ignore the old connection if the tab was already reconnected.
+        if (sessions.get(id) !== session) return
+        if (state.status === 'closed') {
+          sessions.delete(id)
+          cancelPrompts(id)
+          if (session instanceof Session) void forwards.detach(session)
+        } else if (state.status === 'connected' && session instanceof Session) void forwards.attach(session)
+        emit('session:state', id, state)
       },
-      {
-        state: (state) => {
-          // Ignore the old connection if the tab was already reconnected.
-          if (sessions.get(id) !== session) return
-          if (state.status === 'closed') {
-            sessions.delete(id)
-            cancelPrompts(id)
-          }
-          emit('session:state', id, state)
-        },
-        data: (data) => emit('session:data', id, data),
-        cwd: (path) => emit('session:cwd', id, path),
-        stats: (stats) => emit('session:stats', id, stats),
-        info: (info) => emit('session:info', id, info),
-      },
-    )
+      data: (data) => emit('session:data', id, data),
+      cwd: (path) => emit('session:cwd', id, path),
+      stats: (stats) => emit('session:stats', id, stats),
+      info: (info) => emit('session:info', id, info),
+    }
+    const session: TerminalHost = profile.local
+      ? new LocalSession(profile, size, events)
+      : new Session(
+          profile,
+          size,
+          {
+            knownHosts,
+            ask: (request) => {
+              // Offer to save a secret only if there is a place for it.
+              const canSave = canStoreSecrets() && !!profiles.get(profile.id)
+              return askFor(id)(
+                request.kind === 'fields' ? { ...request, canSave: canSave && request.canSave } : request,
+              )
+            },
+            findProfile: (profileId) => profiles.get(profileId),
+            secret: (profileId, key) => profiles.secret(profileId, key),
+            remember: (p, key, value) => {
+              if (profiles.get(p.id)) profiles.patchSecrets(p.id, { [key]: value })
+            },
+          },
+          events,
+        )
     sessions.set(id, session)
     void session.connect()
   }
@@ -151,6 +166,13 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
     }
     if (uploads.length) await transfers.upload(session, id, uploads, remoteDir)
   }
+
+  const importEnv = (): ImportEnv => ({
+    home: homedir(),
+    username: userInfo().username,
+    // On Windows the socket always has a name, even if no agent is running.
+    hasAgent: process.platform !== 'win32' && !!agentSocket(),
+  })
 
   const calls: Handlers<IpcCalls> = {
     'app:info': () => ({
@@ -182,7 +204,27 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
     },
     'profiles:delete': (id) => {
       profiles.delete(id)
+      void forwards.forget(id)
       return profiles.list()
+    },
+
+    'sshConfig:read': (path = join(homedir(), '.ssh', 'config')) => {
+      const env = importEnv()
+      try {
+        const config = SshConfig.read(path, env)
+        const hosts = previewImport(config, profiles.list(), env)
+        return { path, found: true, hosts, unsupportedMatch: config.hasUnsupportedMatch() }
+      } catch (error) {
+        if (toAppError(error).code !== 'ENOENT') throw error
+        return { path, found: false, hosts: [], unsupportedMatch: false }
+      }
+    },
+    'sshConfig:import': async (path, aliases, group) => {
+      const env = importEnv()
+      const result = importHosts(SshConfig.read(path, env), aliases, group, profiles.list(), env)
+      for (const profile of result.profiles) profiles.save(profile, {})
+      for (const [id, list] of result.forwards) await forwards.set(id, list)
+      return { profiles: profiles.list(), count: result.profiles.length }
     },
 
     'session:connect': connect,
@@ -190,6 +232,9 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       const session = sessions.get(id)
       session?.close()
     },
+
+    'forwards:get': (profileId) => forwards.views(profileId),
+    'forwards:set': (profileId, list) => forwards.set(profileId, list),
 
     'fs:list': (id, path) => remote.list(need(id), path),
     'fs:mtimes': (id, paths) => remote.mtimes(need(id), paths),
@@ -223,6 +268,14 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       if (filePaths[0]) await transfers.download(need(id), id, remotePaths, filePaths[0])
     },
     'transfer:prepareDrag': async (id, remotePaths) => {
+      if (need(id).profile.local) {
+        // These files are already here, so the originals can be dragged.
+        const files = remotePaths.map(toNative)
+        files.forEach((file, i) => {
+          dragged.set(file, { sessionId: id, path: remotePaths[i] as string })
+        })
+        return files
+      }
       await mkdir(dragDir, { recursive: true })
       const target = await mkdtemp(join(dragDir, 'drag-'))
       const local = await transfers.download(need(id), id, remotePaths, target)

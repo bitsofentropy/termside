@@ -11,6 +11,18 @@ files:
   - '!node_modules/{cpu-features,nan,buildcheck}/**'
   - '!node_modules/ssh2/lib/protocol/crypto/{build,src}/**'
   - '!node_modules/ssh2/{test,examples}/**'
+  # Sources and debug symbols of node-pty, and its binaries for other systems.
+  - '!node_modules/node-pty/{src,deps,third_party,scripts,typings,node-addon-api,binding.gyp}'
+  - '!node_modules/node-pty/{src,deps,third_party,scripts,typings,node-addon-api}/**'
+  - '!node_modules/node-pty/**/*.{pdb,map,test.js}'
+  # ${os} is "win", "mac" or "linux". The small files for macOS stay in all packages, because its
+  # folder has another name.
+  - '!node_modules/node-pty/prebuilds/!(${os}*-${arch}|darwin-${arch})/**'
+  - '!node_modules/node-addon-api/**'
+# Programs cannot be started from inside of the archive.
+asarUnpack:
+  - node_modules/node-pty/**
+# node-pty uses the stable Node-API, so the module that npm installed also fits Electron.
 npmRebuild: false
 icon: build/icon.png
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}

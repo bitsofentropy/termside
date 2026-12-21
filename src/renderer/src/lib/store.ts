@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import type {
+  ForwardView,
+  ImportPreview,
   Profile,
   PromptRequest,
   ServerInfo,
@@ -10,8 +12,10 @@ import type {
 } from '../../../shared/types'
 import { defaultLanguage, type Language } from './i18n'
 
-export interface SessionView extends SessionState {
+export interface SessionView extends Omit<SessionState, 'status'> {
   id: string
+  /** `idle`: restored after a start and not connected before one of its tabs is shown. */
+  status: SessionState['status'] | 'idle'
   profile: Profile
   cwd?: string
   info?: ServerInfo
@@ -27,6 +31,7 @@ export interface Settings {
   showHidden: boolean
   sidebarOpen: boolean
   sidebarWidth: number
+  restoreTabs: boolean
 }
 
 export interface MenuItem {
@@ -41,6 +46,8 @@ export interface MenuItem {
 export type Dialog =
   | { kind: 'profile'; profile: Profile; isNew: boolean }
   | { kind: 'settings' }
+  | { kind: 'import'; preview: ImportPreview }
+  | { kind: 'forwards'; profile: Profile }
   | {
       kind: 'confirm'
       title: string
@@ -69,6 +76,8 @@ interface State {
   dirtyPanels: string[]
   sidebarView: 'connections' | 'files'
   transfers: Transfer[]
+  /** Port forwards by the id of their connection. */
+  forwards: Record<string, ForwardView[]>
   prompts: PromptRequest[]
   dialog?: Dialog
   menu?: { x: number; y: number; items: (MenuItem | 'separator')[] }
@@ -86,6 +95,7 @@ function loadSettings(): Settings {
     showHidden: true,
     sidebarOpen: true,
     sidebarWidth: 290,
+    restoreTabs: true,
   }
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }
@@ -103,6 +113,7 @@ export const useStore = create<State>(() => ({
   dirtyPanels: [],
   sidebarView: 'connections',
   transfers: [],
+  forwards: {},
   prompts: [],
   toasts: [],
   settings: loadSettings(),
