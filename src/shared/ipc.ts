@@ -1,5 +1,7 @@
 import type {
   DirListing,
+  Forward,
+  ForwardView,
   Profile,
   PromptAnswer,
   PromptRequest,
@@ -27,6 +29,9 @@ export interface IpcCalls {
 
   'session:connect': (id: string, profile: Profile, size: { cols: number; rows: number }) => void
   'session:close': (id: string) => void
+
+  'forwards:get': (profileId: string) => ForwardView[]
+  'forwards:set': (profileId: string, forwards: Forward[]) => void
 
   'fs:list': (id: string, path: string) => DirListing
   'fs:mtimes': (id: string, paths: string[]) => (number | null)[]
@@ -64,6 +69,7 @@ export interface IpcEvents {
   'session:cwd': (id: string, path: string) => void
   'session:stats': (id: string, stats: ServerStats) => void
   'session:info': (id: string, info: ServerInfo) => void
+  'forwards:update': (profileId: string, forwards: ForwardView[]) => void
   'transfer:update': (transfer: Transfer) => void
   'prompt:request': (request: PromptRequest) => void
   'prompt:cancel': (promptId: string) => void

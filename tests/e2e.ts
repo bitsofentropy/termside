@@ -6,11 +6,13 @@
  *   APP=<path>                  tests a packaged executable instead of the build in out/
  */
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import electronPath from 'electron'
 import { _electron, type Page } from 'playwright-core'
-import { startSshd } from './sshd.ts'
+import { freePort, startSshd } from './sshd.ts'
 
 const server = await startSshd()
 const work = realpathSync(mkdtempSync(join(server.dir, 'work-')))
@@ -192,6 +194,36 @@ try {
   await eventually(async () => (await path()) === `${work}/project`, 'the tree switches with the terminal')
   step('shows two connections side by side')
 
+  // Port forwarding
+  const web = createServer((_request, response) => response.end('hello from the server')).listen(
+    0,
+    '127.0.0.1',
+  )
+  await once(web, 'listening')
+  const webPort = (web.address() as { port: number }).port
+  const localPort = await freePort()
+  await page.getByRole('button', { name: 'Port forwarding' }).click()
+  await page.locator('input[name=bindPort]').fill(String(localPort))
+  await page.locator('input[name=targetPort]').fill(String(webPort))
+  await page.locator('input[name=forwardName]').fill('Website')
+  await page.getByRole('button', { name: 'Add' }).click()
+  await page.locator('.forward', { hasText: 'Active' }).waitFor()
+  const url = `http://127.0.0.1:${localPort}/`
+  assert.equal(await (await fetch(url, { headers: { connection: 'close' } })).text(), 'hello from the server')
+  await page.locator('input[name=bindPort]').fill(String(webPort))
+  await page.locator('input[name=targetPort]').fill('80')
+  await page.getByRole('button', { name: 'Add' }).click()
+  await page.getByText('The port is already in use.').waitFor()
+  await shot(page, 'forwards')
+  await page.locator('.forward', { hasText: 'in use' }).getByTitle('Delete').click()
+  await page.getByRole('switch').click()
+  await page.locator('.forward', { hasText: 'Active' }).waitFor({ state: 'detached' })
+  await assert.rejects(fetch(url))
+  await page.getByRole('switch').click()
+  await page.locator('.forward', { hasText: 'Active' }).waitFor()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  step('forwards ports')
+
   // End of a session and reconnect
   await page.keyboard.type('exit\n')
   await page.getByText('Session ended').waitFor()
@@ -199,7 +231,9 @@ try {
   await page.keyboard.press('Enter')
   await page.locator('.terminal-closed').waitFor({ state: 'detached' })
   await eventually(async () => (await page.locator('.tab .dot.connected').count()) === 2, 'reconnected')
-  step('reconnects with Enter')
+  assert.equal(await (await fetch(url, { headers: { connection: 'close' } })).text(), 'hello from the server')
+  web.close()
+  step('reconnects with Enter and keeps the ports forwarded')
 
   // Settings
   await page.getByTitle('Settings').click()

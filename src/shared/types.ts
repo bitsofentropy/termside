@@ -27,6 +27,32 @@ export interface ProfileSecrets {
 /** `undefined` keeps the stored secret, `null` removes it, a string replaces it. */
 export type SecretsPatch = { [K in keyof ProfileSecrets]?: string | null }
 
+/**
+ * - `local`: a port on this computer leads to a target that the server can reach (ssh -L)
+ * - `remote`: a port on the server leads to a target that this computer can reach (ssh -R)
+ * - `dynamic`: a SOCKS5 proxy on this computer that uses the server's network (ssh -D)
+ */
+export interface Forward {
+  id: string
+  kind: 'local' | 'remote' | 'dynamic'
+  name: string
+  /** Where to listen. Only this machine can connect if it is a loopback address. */
+  bindHost: string
+  bindPort: number
+  /** Not used by `dynamic`, where every client chooses its own target. */
+  targetHost: string
+  targetPort: number
+  /** Runs whenever a session of the connection is open. */
+  enabled: boolean
+}
+
+export interface ForwardView extends Forward {
+  /** `idle` means that it is disabled or that no session is open. */
+  state: 'idle' | 'active' | 'failed'
+  /** Why it failed or, while active, why the last connection through it did not work. */
+  problem?: string
+}
+
 export type SessionStatus = 'connecting' | 'connected' | 'closed'
 
 export interface SessionState {

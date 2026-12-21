@@ -1,7 +1,14 @@
-import { Columns2, CopyPlus, Pencil, Play, Plus, Rows2, Search, Server, Trash2 } from 'lucide-react'
+import { Cable, Columns2, CopyPlus, Pencil, Play, Plus, Rows2, Search, Server, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Profile } from '../../../shared/types'
-import { deleteProfile, editProfile, newProfile, openSession, profileLabel } from '../lib/actions'
+import {
+  deleteProfile,
+  editProfile,
+  newProfile,
+  openForwards,
+  openSession,
+  profileLabel,
+} from '../lib/actions'
 import { useT } from '../lib/i18n'
 import { set, useStore } from '../lib/store'
 
@@ -33,6 +40,7 @@ export function ConnectionList() {
           { label: t('connectBelow'), icon: <Rows2 />, run: () => openSession(profile, 'below') },
           'separator',
           { label: t('edit'), icon: <Pencil />, run: () => editProfile(profile) },
+          { label: t('forwards'), icon: <Cable />, run: () => void openForwards(profile) },
           {
             label: t('duplicate'),
             icon: <CopyPlus />,

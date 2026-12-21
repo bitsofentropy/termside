@@ -1434,3 +1434,71 @@ button:disabled {
     transition: none !important;
   }
 }
+
+/* --- Port forwarding -------------------------------------------------------------------- */
+
+.status-actions {
+  display: flex;
+  gap: 2px;
+}
+
+.status-button.forwards.failed svg {
+  color: var(--warning);
+}
+
+.forward-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forward {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.forward small.error-text {
+  color: var(--critical);
+  white-space: normal;
+}
+
+.forward small svg {
+  vertical-align: -2px;
+}
+
+.switch {
+  appearance: none;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--border-strong);
+  transition: background 0.12s;
+}
+
+.switch::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.12s;
+}
+
+.switch:checked {
+  background: var(--accent-solid);
+}
+
+.switch:checked::before {
+  translate: 14px;
+}

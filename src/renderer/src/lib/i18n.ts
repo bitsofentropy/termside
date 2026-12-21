@@ -126,6 +126,31 @@ const en = {
   cores: '{0} cores',
   swap: 'Swap',
   noStats: 'No server stats (Linux only)',
+  forwards: 'Port forwarding',
+  forwardsText: 'Forwards run as long as a tab of this connection is open.',
+  noForwards: 'No forwards yet',
+  kindLocal: 'Local',
+  kindRemote: 'Remote',
+  kindDynamic: 'SOCKS proxy',
+  explainLocal: 'Makes a service that the server can reach available on this computer, such as a database.',
+  explainRemote: 'Makes a service on this computer available on the server.',
+  explainDynamic: 'A SOCKS5 proxy on this computer. Programs that use it access the network from the server.',
+  listenHere: 'Port on this computer',
+  listenServer: 'Port on the server',
+  bindHost: 'Listen on',
+  target: 'Target',
+  targetPort: 'Target port',
+  add: 'Add',
+  apply: 'Apply',
+  publicBind: 'Other devices in the network can use this port, too.',
+  publicBindServer:
+    'For addresses other than localhost, the server needs “GatewayPorts” in its sshd configuration.',
+  forwardActive: 'Active',
+  forwardFailed: 'Failed',
+  portInUse: 'The port is already in use.',
+  portForbidden: 'Ports below 1024 need administrator rights.',
+  bindRefused: 'The server refused to listen on this port. It may be in use or forwarding is disabled.',
+  enableForward: 'Turn on',
 }
 
 export type MessageKey = keyof typeof en
@@ -257,6 +282,34 @@ const de: Record<MessageKey, string> = {
   cores: '{0} Kerne',
   swap: 'Swap',
   noStats: 'Keine Serverwerte (nur Linux)',
+  forwards: 'Port-Weiterleitung',
+  forwardsText: 'Weiterleitungen laufen, solange ein Tab dieser Verbindung offen ist.',
+  noForwards: 'Noch keine Weiterleitungen',
+  kindLocal: 'Lokal',
+  kindRemote: 'Remote',
+  kindDynamic: 'SOCKS-Proxy',
+  explainLocal:
+    'Macht einen Dienst, den der Server erreicht, auf diesem Rechner verfügbar, zum Beispiel eine Datenbank.',
+  explainRemote: 'Macht einen Dienst auf diesem Rechner auf dem Server verfügbar.',
+  explainDynamic:
+    'Ein SOCKS5-Proxy auf diesem Rechner. Programme, die ihn nutzen, greifen vom Server aus auf das Netzwerk zu.',
+  listenHere: 'Port auf diesem Rechner',
+  listenServer: 'Port auf dem Server',
+  bindHost: 'Lauschen auf',
+  target: 'Ziel',
+  targetPort: 'Zielport',
+  add: 'Hinzufügen',
+  apply: 'Übernehmen',
+  publicBind: 'Auch andere Geräte im Netzwerk können diesen Port nutzen.',
+  publicBindServer:
+    'Für andere Adressen als localhost braucht der Server „GatewayPorts“ in seiner sshd-Konfiguration.',
+  forwardActive: 'Aktiv',
+  forwardFailed: 'Fehlgeschlagen',
+  portInUse: 'Der Port wird bereits verwendet.',
+  portForbidden: 'Ports unter 1024 brauchen Administratorrechte.',
+  bindRefused:
+    'Der Server lauscht nicht auf diesem Port. Er ist belegt oder Weiterleitungen sind deaktiviert.',
+  enableForward: 'Einschalten',
 }
 
 const messages = { en, de }

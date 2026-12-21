@@ -5,6 +5,7 @@ import { call } from '../lib/api'
 import { report } from '../lib/files'
 import { type Language, useT } from '../lib/i18n'
 import { type Dialog, type Settings, set, updateSettings, useStore } from '../lib/store'
+import { ForwardsDialog } from './ForwardsDialog'
 import { Modal } from './Modal'
 
 const close = () => set({ dialog: undefined })
@@ -16,6 +17,8 @@ export function Dialogs() {
       return <ProfileDialog key={dialog.profile.id} {...dialog} />
     case 'settings':
       return <SettingsDialog />
+    case 'forwards':
+      return <ForwardsDialog profile={dialog.profile} />
     case 'confirm':
       return <ConfirmDialog dialog={dialog} />
     case 'input':
@@ -92,7 +95,11 @@ function InputDialog({ dialog }: { dialog: Extract<Dialog, { kind: 'input' }> })
   )
 }
 
-function Choice<T extends string>(props: { value: T; options: [T, string][]; onChange(value: T): void }) {
+export function Choice<T extends string>(props: {
+  value: T
+  options: [T, string][]
+  onChange(value: T): void
+}) {
   return (
     <div className="segmented">
       {props.options.map(([value, label]) => (

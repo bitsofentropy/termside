@@ -24,6 +24,7 @@ platform, and nothing has to be installed on your servers.
   that belong to root.
 - **Drag and drop** – drop files and folders into the tree or a terminal to upload them, drag them
   out to download them, or drag them to another folder to move them.
+- **Port forwarding** – local, remote and SOCKS5, started automatically with the connection.
 - **Live server stats** – CPU, RAM, disk and uptime of the active server in the status bar.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
   two-factor prompts and jump hosts.
@@ -70,6 +71,9 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
   other systems the sidebar follows shells that report their directory (OSC 7).
 - **After `sudo -i` or `su`** the sidebar stays where it was, because your user may not see where
   the root shell is. Shells that send OSC 7 are followed there, too.
+- **Forwarded ports** can only be reached from the same machine unless you listen on another address
+  than `127.0.0.1`. With several tabs on one server, one of them holds the ports and the next one
+  takes over when it is closed.
 - **Dragging out large files:** the operating system needs the finished file. If the download takes
   longer than you hold the button, Termside tells you when to drag again.
 
@@ -84,7 +88,6 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 
 Ideas for the next versions. Contributions are welcome!
 
-- Port forwarding
 - Import of `~/.ssh/config`
 - Typing into several terminals at once
 - Restoring tabs after a restart

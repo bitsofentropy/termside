@@ -24,6 +24,9 @@ let dock: DockviewApi | undefined
 /** Lets other parts of the app put the cursor into a terminal. */
 export const terminalFocus = new Map<string, () => void>()
 
+/** Does nothing if the active tab is an editor. */
+export const focusTerminal = () => terminalFocus.get(get().activePanel ?? '')?.()
+
 export function attachDock(api: DockviewApi): void {
   dock = api
   api.onDidActivePanelChange(({ panel }) => {
@@ -154,6 +157,14 @@ export function editProfile(profile?: Profile): void {
   set({ dialog: { kind: 'profile', profile: profile ?? newProfile(), isNew: !profile } })
 }
 
+export async function openForwards(profile: Profile): Promise<void> {
+  const forwards = await call('forwards:get', profile.id)
+  set((s) => ({
+    forwards: { ...s.forwards, [profile.id]: forwards },
+    dialog: { kind: 'forwards', profile },
+  }))
+}
+
 export async function deleteProfile(profile: Profile): Promise<void> {
   const ok = await confirm({
     title: t('deleteConnection', profileLabel(profile)),
@@ -187,6 +198,9 @@ export async function init(): Promise<void> {
       history: stats.cpu === undefined ? history : [...history.slice(1 - HISTORY), sample],
     })
   })
+  on('forwards:update', (profileId, forwards) =>
+    set((s) => ({ forwards: { ...s.forwards, [profileId]: forwards } })),
+  )
   on('transfer:update', (transfer) => {
     set((s) => ({
       transfers: s.transfers.some((x) => x.id === transfer.id)

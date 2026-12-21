@@ -17,6 +17,7 @@ import type { IpcCalls, IpcEvents, IpcResult, IpcSends } from '../shared/ipc'
 import type { Profile, PromptAnswer } from '../shared/types'
 import { AppError, toAppError } from './errors'
 import type { Ask } from './ssh/auth'
+import { ForwardManager } from './ssh/forwards'
 import { KnownHosts } from './ssh/known-hosts'
 import * as remote from './ssh/remote-fs'
 import { Session } from './ssh/session'
@@ -55,6 +56,11 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
   })
   const knownHosts = new KnownHosts(join(dataDir, 'known-hosts.json'))
   const sessions = new Map<string, Session>()
+  const forwards = new ForwardManager(
+    join(dataDir, 'forwards.json'),
+    (profileId) => !!profiles.get(profileId),
+    (profileId, views) => emit('forwards:update', profileId, views),
+  )
 
   // --- Prompts -----------------------------------------------------------------------
 
@@ -125,7 +131,8 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
           if (state.status === 'closed') {
             sessions.delete(id)
             cancelPrompts(id)
-          }
+            void forwards.detach(session)
+          } else if (state.status === 'connected') void forwards.attach(session)
           emit('session:state', id, state)
         },
         data: (data) => emit('session:data', id, data),
@@ -182,6 +189,7 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
     },
     'profiles:delete': (id) => {
       profiles.delete(id)
+      void forwards.forget(id)
       return profiles.list()
     },
 
@@ -190,6 +198,9 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       const session = sessions.get(id)
       session?.close()
     },
+
+    'forwards:get': (profileId) => forwards.views(profileId),
+    'forwards:set': (profileId, list) => forwards.set(profileId, list),
 
     'fs:list': (id, path) => remote.list(need(id), path),
     'fs:mtimes': (id, paths) => remote.mtimes(need(id), paths),

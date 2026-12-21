@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import type {
+  ForwardView,
   Profile,
   PromptRequest,
   ServerInfo,
@@ -41,6 +42,7 @@ export interface MenuItem {
 export type Dialog =
   | { kind: 'profile'; profile: Profile; isNew: boolean }
   | { kind: 'settings' }
+  | { kind: 'forwards'; profile: Profile }
   | {
       kind: 'confirm'
       title: string
@@ -69,6 +71,8 @@ interface State {
   dirtyPanels: string[]
   sidebarView: 'connections' | 'files'
   transfers: Transfer[]
+  /** Port forwards by the id of their connection. */
+  forwards: Record<string, ForwardView[]>
   prompts: PromptRequest[]
   dialog?: Dialog
   menu?: { x: number; y: number; items: (MenuItem | 'separator')[] }
@@ -103,6 +107,7 @@ export const useStore = create<State>(() => ({
   dirtyPanels: [],
   sidebarView: 'connections',
   transfers: [],
+  forwards: {},
   prompts: [],
   toasts: [],
   settings: loadSettings(),
