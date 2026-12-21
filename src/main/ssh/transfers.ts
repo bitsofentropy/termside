@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir as readLocalDir, rename, rm, stat as statLocal } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
-import type { SFTPWrapper, Stats } from 'ssh2'
 import type { Transfer } from '../../shared/types'
 import { AppError } from '../errors'
+import type { FileStats, Host, HostFiles } from '../host'
 import { readdir, request, stat } from './remote-fs'
-import type { Session } from './session'
 
 interface Job {
   source: string
@@ -55,9 +54,9 @@ async function planUpload(paths: string[], remoteDir: string): Promise<Plan> {
   return plan
 }
 
-async function planDownload(sftp: SFTPWrapper, paths: string[], localDir: string): Promise<Plan> {
+async function planDownload(sftp: HostFiles, paths: string[], localDir: string): Promise<Plan> {
   const plan: Plan = { dirs: [], files: [] }
-  const walk = async (source: string, target: string, info: Stats): Promise<void> => {
+  const walk = async (source: string, target: string, info: FileStats): Promise<void> => {
     if (info.isDirectory()) {
       plan.dirs.push(target)
       for (const { filename, attrs } of await readdir(sftp, source)) {
@@ -65,7 +64,7 @@ async function planDownload(sftp: SFTPWrapper, paths: string[], localDir: string
         const isLink = attrs.isSymbolicLink()
         const childInfo = isLink ? await stat(sftp, child).catch(() => null) : attrs
         if (!childInfo || (isLink && childInfo.isDirectory())) continue
-        await walk(child, join(target, safeLocalName(filename)), childInfo as Stats)
+        await walk(child, join(target, safeLocalName(filename)), childInfo)
       }
     } else if (info.isFile()) {
       plan.files.push({ source, target, size: info.size, mode: info.mode })
@@ -89,7 +88,7 @@ export class TransferManager {
     this.cancels.get(id)?.()
   }
 
-  upload(session: Session, sessionId: string, localPaths: string[], remoteDir: string): Promise<void> {
+  upload(session: Host, sessionId: string, localPaths: string[], remoteDir: string): Promise<void> {
     return this.run(
       session,
       sessionId,
@@ -129,7 +128,7 @@ export class TransferManager {
 
   /** Returns the created top-level paths. */
   async download(
-    session: Session,
+    session: Host,
     sessionId: string,
     remotePaths: string[],
     localDir: string,
@@ -160,7 +159,7 @@ export class TransferManager {
   }
 
   private async run(
-    session: Session,
+    session: Host,
     sessionId: string,
     direction: Transfer['direction'],
     names: string[],
@@ -212,7 +211,7 @@ class Task {
   total = 0
   started = false
   /** Removes the incomplete file. Gets a working channel because its own one is closed. */
-  onAbort?: (sftp: SFTPWrapper) => Promise<unknown>
+  onAbort?: (sftp: HostFiles) => Promise<unknown>
   private finished = 0
   private current = 0
   private lastReport = 0
@@ -220,7 +219,7 @@ class Task {
   private readonly aborted: Promise<never>
 
   constructor(
-    readonly sftp: SFTPWrapper,
+    readonly sftp: HostFiles,
     readonly report: () => void,
   ) {
     this.aborted = new Promise((_resolve, reject) => {

@@ -79,7 +79,26 @@ export function newProfile(patch: Partial<Profile> = {}): Profile {
   }
 }
 
-export const profileLabel = (p: Profile) => p.name || `${p.username}@${p.host}`
+/** The host is not a valid name, so that it never equals the target of a real connection. */
+export const LOCAL: Profile = {
+  id: 'local',
+  name: '',
+  group: '',
+  host: '',
+  port: 0,
+  username: '',
+  auth: 'agent',
+  color: '#8a94a8',
+  local: true,
+}
+
+export const openLocal = () => openSession(LOCAL)
+
+export const profileLabel = (p: Profile) => (p.local ? t('localTerminal') : p.name || targetOf(p))
+
+/** What a connection leads to, independent of its name. */
+export const targetOf = (p: Profile) =>
+  p.local ? t('thisComputer') : `${p.username}@${p.host}${p.port === 22 ? '' : `:${p.port}`}`
 
 export function openSession(profile: Profile, direction?: Direction): void {
   if (!dock) return

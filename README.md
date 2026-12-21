@@ -28,6 +28,7 @@ platform, and nothing has to be installed on your servers.
 - **Live server stats** – CPU, RAM, disk and uptime of the active server in the status bar.
 - **Restored workspace** – tabs, splits and open files come back after a restart. Hidden tabs connect
   when you open them.
+- **Local terminals** – a shell on your own computer, with the same file tree, editor and stats.
 - **Import** – takes over the hosts of your `~/.ssh/config`, including jump hosts and port forwards.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
   two-factor prompts and jump hosts.
@@ -39,7 +40,8 @@ platform, and nothing has to be installed on your servers.
 
 Installers will be attached to the [releases](https://github.com/bitsofentropy/termside/releases)
 as soon as there is a first one. Until then, run Termside from source with
-[Node.js](https://nodejs.org) 22.18 or newer:
+[Node.js](https://nodejs.org) 22.18 or newer. Linux also needs a C++ compiler, `make` and Python for
+the local terminals:
 
 ```bash
 git clone https://github.com/bitsofentropy/termside.git
@@ -60,6 +62,7 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 | Shortcut | Action |
 | --- | --- |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> | New connection |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Local terminal |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | New tab on the same server |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> / <kbd>E</kbd> | Split right / down |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> | Close tab |
@@ -79,6 +82,8 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
   takes over when it is closed.
 - **Restored tabs** are new connections. Running programs and the previous output do not come back, use
   `tmux` or `screen` on the server for that.
+- **Local terminals** start your default shell, and PowerShell on Windows. Windows does not tell where
+  PowerShell is, so the file tree does not follow it there.
 - **Importing `~/.ssh/config`** copies the hosts once, later changes are not followed. `Include`,
   wildcards and `Match host` work as in OpenSSH. `ProxyCommand` is not supported, except for the
   common `ssh -W %h:%p jumphost`.
@@ -97,7 +102,6 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 Ideas for the next versions. Contributions are welcome!
 
 - Typing into several terminals at once
-- Local terminals
 - Signed builds and automatic updates
 
 ## Development

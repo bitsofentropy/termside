@@ -14,6 +14,8 @@ export interface Profile {
   /** Id of another profile that is used as a jump host. */
   jumpHostId?: string
   color: string
+  /** A shell on this computer instead of a connection. Never saved in the list. */
+  local?: boolean
   /** Set by the main process. The secrets themselves never reach the renderer. */
   hasPassword?: boolean
   hasPassphrase?: boolean

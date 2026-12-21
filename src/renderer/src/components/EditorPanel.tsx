@@ -15,7 +15,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { TextFile } from '../../../shared/types'
 import { connectSession, type EditorParams, setDirty } from '../lib/actions'
 import { type ApiError, call } from '../lib/api'
-import { isConnected } from '../lib/files'
+import { hasSudo, isConnected } from '../lib/files'
 import { basename } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { useShown } from '../lib/shown'
@@ -257,7 +257,7 @@ export function EditorPanel({ api, params }: IDockviewPanelProps<EditorParams>) 
         {denied ? <Lock size={28} /> : <TriangleAlert size={28} />}
         <p>{denied ? t('noPermission') : error.code === 'EBINARY' ? t('binaryFile') : error.message}</p>
         <code>{path}</code>
-        {denied ? (
+        {denied && hasSudo(sessionId) ? (
           <button type="button" className="button primary" onClick={() => load(true)}>
             {t('openWithSudo')}
           </button>
@@ -304,9 +304,11 @@ export function EditorPanel({ api, params }: IDockviewPanelProps<EditorParams>) 
               </button>
             </>
           ) : (
-            <button type="button" className="button primary small" onClick={() => save({ sudo: true })}>
-              {t('saveWithSudo')}
-            </button>
+            hasSudo(sessionId) && (
+              <button type="button" className="button primary small" onClick={() => save({ sudo: true })}>
+                {t('saveWithSudo')}
+              </button>
+            )
           )}
         </div>
       )}

@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import electronPath from 'electron'
 import { _electron, type Page } from 'playwright-core'
@@ -92,7 +93,7 @@ try {
   await shot(page, 'welcome')
 
   // Create a connection
-  await page.locator('.card.add').click()
+  await page.locator('.card.add', { hasText: 'New connection' }).click()
   await page.locator('input[name=host]').fill('127.0.0.1')
   await page.locator('input[name=port]').fill(String(server.port))
   await page.locator('input[name=username]').fill(server.username)
@@ -339,6 +340,32 @@ try {
   await page.locator('.welcome').waitFor()
   assert.equal(await page.locator('.tab').count(), 0)
   step('starts empty if tabs are not restored')
+
+  // Local terminal
+  await page.locator('.welcome').getByRole('button', { name: 'Lokales Terminal' }).click()
+  await page.locator('.tab .dot.connected').waitFor()
+  await page.locator('.status-server').getByText(hostname()).waitFor()
+  assert.equal(await page.locator('.status-button.forwards').count(), 0)
+  await page.keyboard.type(`cd ${join(work, 'project')} && echo local > made-locally`)
+  await page.keyboard.press('Enter')
+  await row('made-locally').dblclick()
+  await page.locator('.cm-content', { hasText: 'local' }).waitFor()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('edited')
+  await page.keyboard.press('Control+s')
+  const made = join(work, 'project', 'made-locally')
+  await eventually(() => readFileSync(made, 'utf8') === 'local\nedited', 'saved local file')
+  await page.keyboard.press('Control+Shift+L')
+  await eventually(async () => (await dots('connected')) === 2, 'second local terminal')
+  await page.locator('.meter', { hasText: 'RAM' }).waitFor()
+  await shot(page, 'local')
+  await page.keyboard.type('exit')
+  await page.keyboard.press('Enter')
+  await page.locator('.terminal-closed').waitFor()
+  step('opens local terminals with files and editor')
+  await page.getByRole('tab', { name: 'Verbindungen' }).click()
+  await page.locator('.connection.local').waitFor()
+  await shot(page, 'local-list')
 
   assert.deepEqual(problems, [], 'no errors in the console')
   step('no errors in the console')

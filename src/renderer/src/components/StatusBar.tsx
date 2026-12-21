@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Profile } from '../../../shared/types'
-import { openForwards } from '../lib/actions'
+import { openForwards, targetOf } from '../lib/actions'
 import { call } from '../lib/api'
 import { formatBytes, formatUptime } from '../lib/format'
 import { useT } from '../lib/i18n'
@@ -169,7 +169,7 @@ export function StatusBar() {
             className={`dot ${session.status}`}
             style={{ '--dot': session.profile.color } as React.CSSProperties}
           />
-          <strong>{session.info?.hostname || session.profile.host}</strong>
+          <strong>{session.info?.hostname || targetOf(session.profile)}</strong>
           <span className="muted">
             {session.status === 'connected'
               ? session.info?.os
@@ -224,7 +224,7 @@ export function StatusBar() {
         </>
       )}
       <div className="status-actions">
-        {session && <Forwards profile={session.profile} />}
+        {session && !session.profile.local && <Forwards profile={session.profile} />}
         <Transfers />
       </div>
     </footer>

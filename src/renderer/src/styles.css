@@ -1504,6 +1504,18 @@ button:disabled {
   translate: 14px;
 }
 
+/* --- Local terminal ---------------------------------------------------------------------- */
+
+.connection.local {
+  flex: none;
+  width: 100%;
+}
+
+.connection.local .avatar {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
 /* --- Import ------------------------------------------------------------------------------ */
 
 .import-list {

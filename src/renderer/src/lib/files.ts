@@ -86,7 +86,8 @@ export async function navigate(id: string, path: string): Promise<void> {
 export async function navigateTo(id: string, input: string): Promise<void> {
   try {
     const { root } = getTree(id)
-    const path = /^[/~]/.test(input) || !root ? input : joinPath(root, input)
+    const drive = isLocal(id) && getApp().platform === 'win32' && /^[a-z]:/i.test(input)
+    const path = drive || /^[/~]/.test(input) || !root ? input : joinPath(root, input)
     await navigate(id, await call('fs:resolve', id, path))
   } catch (error) {
     report(error)
@@ -216,5 +217,9 @@ export async function dragOut(id: string, entries: FileEntry[]): Promise<void> {
     document.body.classList.remove('preparing-drag')
   }
 }
+
+export const isLocal = (id: string) => !!getApp().sessions[id]?.profile.local
+/** Windows has no sudo that works like the one of other systems. */
+export const hasSudo = (id: string) => !isLocal(id) || getApp().platform !== 'win32'
 
 export const isConnected = (id: string) => getApp().sessions[id]?.status === 'connected'

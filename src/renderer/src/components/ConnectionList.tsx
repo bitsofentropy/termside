@@ -9,6 +9,7 @@ import {
   Rows2,
   Search,
   Server,
+  SquareTerminal,
   Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -16,14 +17,17 @@ import type { Profile } from '../../../shared/types'
 import {
   deleteProfile,
   editProfile,
+  LOCAL,
   newProfile,
   openForwards,
   openImport,
+  openLocal,
   openSession,
   profileLabel,
 } from '../lib/actions'
 import { useT } from '../lib/i18n'
-import { set, useStore } from '../lib/store'
+import { shortcutLabel } from '../lib/shortcuts'
+import { type MenuItem, set, useStore } from '../lib/store'
 
 export function ConnectionList() {
   const t = useT()
@@ -41,6 +45,17 @@ export function ConnectionList() {
     ),
   ).toSorted(([a], [b]) => a.localeCompare(b))
 
+  const openItems = (profile: Profile): MenuItem[] => [
+    { label: t(profile.local ? 'open' : 'connect'), icon: <Play />, run: () => openSession(profile) },
+    { label: t('connectRight'), icon: <Columns2 />, run: () => openSession(profile, 'right') },
+    { label: t('connectBelow'), icon: <Rows2 />, run: () => openSession(profile, 'below') },
+  ]
+
+  const openLocalMenu = (event: React.MouseEvent) => {
+    event.preventDefault()
+    set({ menu: { x: event.clientX, y: event.clientY, items: openItems(LOCAL) } })
+  }
+
   const openMenu = (event: React.MouseEvent, profile: Profile) => {
     event.preventDefault()
     set({
@@ -48,9 +63,7 @@ export function ConnectionList() {
         x: event.clientX,
         y: event.clientY,
         items: [
-          { label: t('connect'), icon: <Play />, run: () => openSession(profile) },
-          { label: t('connectRight'), icon: <Columns2 />, run: () => openSession(profile, 'right') },
-          { label: t('connectBelow'), icon: <Rows2 />, run: () => openSession(profile, 'below') },
+          ...openItems(profile),
           'separator',
           { label: t('edit'), icon: <Pencil />, run: () => editProfile(profile) },
           { label: t('forwards'), icon: <Cable />, run: () => void openForwards(profile) },
@@ -90,6 +103,24 @@ export function ConnectionList() {
           <Plus size={15} />
         </button>
       </div>
+      {profileLabel(LOCAL).toLowerCase().includes(needle) && (
+        <button
+          type="button"
+          className="connection local"
+          title={shortcutLabel('L')}
+          onDoubleClick={openLocal}
+          onKeyDown={(event) => event.key === 'Enter' && openLocal()}
+          onContextMenu={openLocalMenu}
+        >
+          <span className="avatar">
+            <SquareTerminal size={16} />
+          </span>
+          <span className="card-text">
+            <strong>{profileLabel(LOCAL)}</strong>
+            <small>{t('thisComputer')}</small>
+          </span>
+        </button>
+      )}
       {profiles.length === 0 ? (
         <div className="empty">
           <Server size={26} />

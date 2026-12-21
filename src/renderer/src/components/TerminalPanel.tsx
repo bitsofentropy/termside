@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react'
 import { duplicateActive, setCwd, type TerminalParams, terminals } from '../lib/actions'
 import { call, on, send } from '../lib/api'
 import { report, upload } from '../lib/files'
+import { shellQuote } from '../lib/format'
 import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
@@ -262,6 +263,14 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
         if (!dropping) return
         event.preventDefault()
         setDropping(false)
+        if (session?.profile.local) {
+          // As in other terminals: the paths are typed, so that they can be used in a command.
+          const paths = [...event.dataTransfer.files].map((f) => window.termside.pathForFile(f))
+          const quote = get().platform === 'win32' ? (p: string) => `"${p}"` : shellQuote
+          handle?.term.paste(`${paths.filter(Boolean).map(quote).join(' ')} `)
+          handle?.term.focus()
+          return
+        }
         void upload(sessionId, event.dataTransfer.files, session?.cwd ?? '.')
       }}
     >
@@ -315,7 +324,11 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
           <small>{t('reconnectHint')}</small>
         </div>
       )}
-      {dropping && <div className="drop-hint">{t('dropHere', session?.cwd ?? '~')}</div>}
+      {dropping && (
+        <div className="drop-hint">
+          {session?.profile.local ? t('insertPath') : t('dropHere', session?.cwd ?? '~')}
+        </div>
+      )}
     </div>
   )
 }

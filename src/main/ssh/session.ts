@@ -9,15 +9,16 @@ import ssh2, {
 } from 'ssh2'
 import type { Profile, ProfileSecrets, ServerInfo, ServerStats, SessionState } from '../../shared/types'
 import { AppError } from '../errors'
+import type { TerminalHost } from '../host'
 import { type Ask, agentSocket, createAuthHandler } from './auth'
 import type { KnownHosts } from './known-hosts'
 import { PROBE_COMMAND, ProbeParser } from './probe'
 
 const CONNECT_TIMEOUT = 20_000
-const STATS_INTERVAL = 2_000
+export const STATS_INTERVAL = 2_000
 /** Reading from the server pauses while the terminal is this far behind. */
-const HIGH_WATER = 1024 * 1024
-const LOW_WATER = 256 * 1024
+export const HIGH_WATER = 1024 * 1024
+export const LOW_WATER = 256 * 1024
 
 export interface SessionDeps {
   knownHosts: KnownHosts
@@ -36,7 +37,7 @@ export interface SessionEvents {
 }
 
 /** One SSH connection with an interactive shell, SFTP access and server monitoring. */
-export class Session {
+export class Session implements TerminalHost {
   private clients: ClientType[] = []
   private shell?: ClientChannel
   private probe?: ClientChannel
