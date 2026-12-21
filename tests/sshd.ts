@@ -59,6 +59,7 @@ AuthorizedKeysFile ${dir}/authorized_keys
 PidFile ${dir}/sshd.pid
 StrictModes no
 PermitRootLogin yes
+UsePAM yes
 Subsystem sftp internal-sftp
 ${extraConfig}
 `,

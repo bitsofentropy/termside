@@ -81,7 +81,7 @@ describe('SshConfig', () => {
       const output = execFileSync('ssh', ['-G', '-F', path, alias], { encoding: 'utf8' })
       const option = (key: string) =>
         output
-          .split('\n')
+          .split(/\r?\n/)
           .filter((line) => line.startsWith(`${key} `))
           .map((line) => line.slice(key.length + 1))
       const ours = config.resolve(alias)
