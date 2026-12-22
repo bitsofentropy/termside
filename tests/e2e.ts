@@ -328,6 +328,13 @@ try {
   await page.locator('.tab').first().locator('.tab-close').click()
   await eventually(async () => (await page.locator('.tab').count()) === before.length - 1, 'closed terminal')
   await page.locator('.tab', { hasText: 'app.yaml' }).click()
+  // The last change must not get lost if the window is too busy to save while the app quits.
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const end = performance.now() + 2000
+      while (performance.now() < end);
+    }, 0)
+  })
   await app.close()
   app = await launch()
   page = await openWindow()

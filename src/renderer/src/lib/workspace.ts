@@ -29,6 +29,12 @@ export function rememberWorkspace(api: DockviewApi): void {
     clearTimeout(timer)
     timer = setTimeout(() => save(api), SAVE_DELAY)
   })
+  // Opened, closed and chosen tabs are saved at once: the app does not wait for a busy window when
+  // it quits, so `pagehide` may never come. The microtask lets the change finish before.
+  const saveNow = () => queueMicrotask(() => save(api))
+  api.onDidActivePanelChange(saveNow)
+  api.onDidAddPanel(saveNow)
+  api.onDidRemovePanel(saveNow)
   window.addEventListener('pagehide', () => save(api))
 }
 
