@@ -88,6 +88,8 @@ let page = await openWindow()
 try {
   const row = (name: string) => page.locator('.row', { has: page.getByText(name, { exact: true }) })
   const path = () => page.locator('.path-input').inputValue()
+  // Messages in the corner have a button to close them, too.
+  const dialog = page.locator('dialog.modal')
 
   await page.getByRole('heading', { name: 'Your servers, side by side.' }).waitFor()
   await shot(page, 'welcome')
@@ -251,7 +253,7 @@ try {
   await assert.rejects(fetch(url))
   await page.getByRole('switch').click()
   await page.locator('.forward', { hasText: 'Active' }).waitFor()
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   step('forwards ports')
 
   // End of a session and reconnect
@@ -290,7 +292,7 @@ try {
   await page.getByRole('button', { name: 'Deutsch' }).click()
   await page.getByText('Einstellungen').waitFor()
   await shot(page, 'settings')
-  await page.getByRole('button', { name: 'Schließen', exact: true }).last().click()
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click()
   await shot(page, 'light')
   step('switches theme and language')
 
