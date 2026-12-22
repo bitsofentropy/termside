@@ -12,8 +12,10 @@ import {
   APP_COLORS,
   cleanFont,
   contrast,
+  exportSkin,
   isDark,
   mix,
+  parseSkin,
   type Skin,
   skinVariables,
   TERMINAL_COLORS,
@@ -130,6 +132,12 @@ test('derives the colors of a skin', () => {
   const skin: Skin = { id: '1', name: 'Test', uiFont: '', monoFont: cleanFont('My "Font'), colors }
   expect(isDark(skin)).toBe(true)
   expect(isDark({ ...skin, colors: { ...colors, panel: '#f0e8d0' } })).toBe(false)
+  expect(parseSkin(exportSkin(skin))).toEqual({ ...skin, id: expect.any(String) })
+  expect(parseSkin('{}')).toBeUndefined()
+  expect(parseSkin('null')).toBeUndefined()
+  expect(parseSkin('no json')).toBeUndefined()
+  const bad = { ...skin, colors: { ...colors, red: 'url(https://example.org)' } }
+  expect(parseSkin(exportSkin(bad))).toBeUndefined()
   expect(skinVariables(skin)['--mono']).toMatch(/^"My Font", /)
   expect(skinVariables(skin)).not.toHaveProperty('--font')
   expect(skinVariables(skin)['--accent-text']).toBe('#ffffff')

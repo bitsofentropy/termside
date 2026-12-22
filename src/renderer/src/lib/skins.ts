@@ -68,6 +68,41 @@ export const isDark = ({ colors }: Skin) =>
 /** Font names are typed by the user and must stay inside of their quotes. */
 export const cleanFont = (name: string) => name.replace(/["\\\n]/g, '')
 
+export const MAX_SKIN_NAME = 40
+
+/** The content of a file that others can import. */
+export const exportSkin = ({ name, uiFont, monoFont, colors }: Skin): string =>
+  `${JSON.stringify({ termsideSkin: 1, name, uiFont, monoFont, colors }, null, 2)}\n`
+
+/** Reads such a file. It may come from anybody, so only known and valid values are taken over. */
+export function parseSkin(text: string): Skin | undefined {
+  let data: Record<string, unknown>
+  try {
+    data = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (data?.termsideSkin !== 1) return undefined
+  const string = (value: unknown) => (typeof value === 'string' ? value : '')
+  const name = string(data.name).trim().slice(0, MAX_SKIN_NAME)
+  const source = (data.colors ?? {}) as Record<string, unknown>
+  const colors = {} as Skin['colors']
+  for (const key of [...APP_COLORS, ...TERMINAL_COLORS, ...ANSI_COLORS]) {
+    const color = string(source[key]).toLowerCase()
+    if (!/^#[0-9a-f]{6}$/.test(color)) return undefined
+    colors[key] = color
+  }
+  if (!name) return undefined
+  const font = (value: unknown) => cleanFont(string(value)).slice(0, 100)
+  return {
+    id: crypto.randomUUID(),
+    name,
+    uiFont: font(data.uiFont),
+    monoFont: font(data.monoFont),
+    colors,
+  }
+}
+
 /** Values for the variables in styles.css. */
 export function skinVariables({ colors, uiFont, monoFont }: Skin): Record<string, string> {
   const { background, panel, raised, text, accent, terminalBackground } = colors

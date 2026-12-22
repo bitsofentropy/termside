@@ -1,12 +1,13 @@
 import { Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { COLORS } from '../../../shared/colors'
 import type { AuthMethod, Profile, SecretsPatch } from '../../../shared/types'
 import { localProfile, openSession, profileLabel, shellLabel } from '../lib/actions'
 import { call } from '../lib/api'
 import { report } from '../lib/files'
 import { type Language, useT } from '../lib/i18n'
-import { type Dialog, type Settings, set, updateSettings, useStore } from '../lib/store'
+import { parseSkin } from '../lib/skins'
+import { type Dialog, type Settings, set, toast, updateSettings, useStore } from '../lib/store'
 import { skinFromCurrent, useDark, useSkin } from '../lib/theme'
 import { ForwardsDialog } from './ForwardsDialog'
 import { ImportDialog } from './ImportDialog'
@@ -132,6 +133,16 @@ function SettingsDialog() {
   const shells = useStore((s) => s.shells)
   const dark = useDark()
   const skin = useSkin()
+  const file = useRef<HTMLInputElement>(null)
+
+  const importSkin = async (input: HTMLInputElement) => {
+    const chosen = input.files?.[0]
+    // Skins are tiny, so do not even read a large file that was chosen by mistake.
+    const imported = chosen && chosen.size < 100_000 ? parseSkin(await chosen.text()) : undefined
+    input.value = '' // allows to choose the same file again
+    if (imported) set({ dialog: { kind: 'skin', skin: imported, isNew: true } })
+    else if (chosen) toast(t('notASkin', chosen.name), 'error')
+  }
   return (
     <Modal
       title={t('settings')}
@@ -182,17 +193,29 @@ function SettingsDialog() {
               </button>
             </div>
           ))}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() =>
-              set({
-                dialog: { kind: 'skin', skin: skinFromCurrent(t('mySkin'), dark, skin), isNew: true },
-              })
-            }
-          >
-            {t('newSkin')}
-          </button>
+          <div className="skin-actions">
+            <button
+              type="button"
+              className="link-button"
+              onClick={() =>
+                set({
+                  dialog: { kind: 'skin', skin: skinFromCurrent(t('mySkin'), dark, skin), isNew: true },
+                })
+              }
+            >
+              {t('newSkin')}
+            </button>
+            <button type="button" className="link-button" onClick={() => file.current?.click()}>
+              {t('importSkin')}
+            </button>
+            <input
+              ref={file}
+              type="file"
+              accept=".json"
+              hidden
+              onChange={(event) => void importSkin(event.target)}
+            />
+          </div>
         </div>
       </div>
       <div className="field">

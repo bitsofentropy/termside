@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react'
+import { Download, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { type InstalledFonts, installedFonts } from '../lib/fonts'
 import { type MessageKey, useT } from '../lib/i18n'
@@ -7,6 +7,8 @@ import {
   APP_COLORS,
   cleanFont,
   contrast,
+  exportSkin,
+  MAX_SKIN_NAME,
   type Skin,
   type SkinColor,
   TERMINAL_COLORS,
@@ -66,6 +68,16 @@ export function SkinDialog({ skin, isNew }: { skin: Skin; isNew: boolean }) {
     back()
   }
 
+  /** The system asks where to save the file. */
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([exportSkin(draft)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${draft.name.trim().replace(/[^\p{L}\p{N} _-]/gu, '_') || 'skin'}.termside-skin.json`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
+
   const picker = (key: SkinColor, label: string, small = false) => (
     <label key={key} className="color-field" title={label}>
       <input
@@ -110,16 +122,16 @@ export function SkinDialog({ skin, isNew }: { skin: Skin; isNew: boolean }) {
       onSubmit={save}
       actions={
         <>
-          {!isNew && (
-            <button
-              type="button"
-              className="icon-button push"
-              title={t('delete')}
-              onClick={() => void remove()}
-            >
-              <Trash2 size={15} />
+          <div className="push">
+            <button type="button" className="icon-button" title={t('exportSkin')} onClick={download}>
+              <Download size={15} />
             </button>
-          )}
+            {!isNew && (
+              <button type="button" className="icon-button" title={t('delete')} onClick={() => void remove()}>
+                <Trash2 size={15} />
+              </button>
+            )}
+          </div>
           <button type="button" className="button" onClick={back}>
             {t('cancel')}
           </button>
@@ -131,7 +143,11 @@ export function SkinDialog({ skin, isNew }: { skin: Skin; isNew: boolean }) {
     >
       <label className="field">
         <span>{t('name')}</span>
-        <input value={draft.name} maxLength={40} onChange={(event) => patch({ name: event.target.value })} />
+        <input
+          value={draft.name}
+          maxLength={MAX_SKIN_NAME}
+          onChange={(event) => patch({ name: event.target.value })}
+        />
       </label>
       <div className="columns">
         {fontField('uiFont', t('fontUi'), 'Inter', fonts.all)}

@@ -13,7 +13,7 @@ The first release.
 - Local, remote and SOCKS5 port forwarding
 - Import of `~/.ssh/config`
 - Tabs, splits and open files come back after a restart
-- Dark and light theme, own skins with colors and fonts, English and German
+- Dark and light theme, own skins with colors and fonts (also as files to share), English and German
 
 Known limits: The installers are not signed with a paid certificate, so Windows and macOS show a
 warning. The [README](https://github.com/bitsofentropy/termside#install) explains how to open the

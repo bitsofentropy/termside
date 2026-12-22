@@ -1671,6 +1671,13 @@ button:disabled {
   color: var(--warning);
 }
 
+.skin-actions {
+  display: flex;
+  gap: 16px;
+}
+
 .push {
+  display: flex;
+  gap: 4px;
   margin-right: auto;
 }
