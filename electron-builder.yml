@@ -28,6 +28,10 @@ icon: build/icon.png
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 mac:
   category: public.app-category.developer-tools
+  # Ad-hoc signature: without any, macOS calls downloaded apps "damaged" and offers no way to open
+  # them. The hardened runtime needs a real certificate. Both change once there is one.
+  identity: '-'
+  hardenedRuntime: false
   target:
     - { target: dmg, arch: [arm64, x64] }
     - { target: zip, arch: [arm64, x64] }
@@ -40,6 +44,8 @@ nsis:
   allowToChangeInstallationDirectory: true
   artifactName: ${productName}-${version}-${os}-setup.${ext}
 linux:
+  # Lets desktops connect the windows with the launcher and its icon.
+  syncDesktopName: true
   category: Network
   maintainer: Termside contributors <bitsofentropy@users.noreply.github.com>
   target: [AppImage, deb]

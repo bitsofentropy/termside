@@ -1,27 +1,94 @@
 name: Release
-# Push a tag such as v0.2.0 to build installers and attach them to a draft release.
+# Push a tag such as v0.2.0 to build installers and attach them to a draft release, which can then be
+# checked and published on GitHub. The version in package.json and an entry in CHANGELOG.md have to
+# exist before. Run the workflow by hand to only build and test the installers.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          # node-pty is compiled here and needs at least the C library of this system. The oldest
+          # available one makes the app run on more distributions.
+          - { os: ubuntu-22.04, app: dist/linux-unpacked/termside }
+          - { os: windows-latest, app: dist/win-unpacked/Termside.exe }
+          - { os: macos-latest, app: dist/mac-arm64/Termside.app/Contents/MacOS/Termside }
     runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Check version and changelog
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+          grep -qx "## $version" CHANGELOG.md
       - run: npm ci
-      - run: npm run build
-      - run: npx electron-builder --publish always
+      - run: npm run pack
+      - name: Start the packaged app
+        shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: false
+          APP: ${{ github.workspace }}/${{ matrix.app }}
+          SHOTS: ${{ github.workspace }}/shots
+        run: |
+          mkdir shots
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update && sudo apt-get install -y xvfb
+            xvfb-run -a npm run test:smoke
+          else
+            npm run test:smoke
+          fi
+      - if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict dist/mac-arm64/Termside.app dist/mac/Termside.app
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ runner.os }}
+          path: shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ runner.os }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+
+  # One job for all files, so that there is either a complete draft or none.
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: files
+          merge-multiple: true
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd files && sha256sum -- * > SHA256SUMS.txt)
+          awk -v v="## ${GITHUB_REF_NAME#v}" '/^## /{on=($0==v);next} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Termside ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md files/*

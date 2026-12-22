@@ -13,7 +13,11 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   one (Linux only; needs root or passwordless sudo).
 - `npm run test:e2e` – builds the app and drives it with Playwright. Without a display, use
   `xvfb-run -a`. `SHOTS=<existing folder>` saves screenshots, `APP=<path>` tests a packaged app.
+- `APP=<path> npm run test:smoke` – starts a packaged app and connects to a small built-in server.
+  Runs on every platform and before each release.
 - `npm run pack` – build installers
+- Release: set the version in `package.json`, add it to `CHANGELOG.md`, push the tag `v<version>`. The
+  workflow creates a draft release, which is published by hand.
 
 ## Structure
 

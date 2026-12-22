@@ -7,5 +7,8 @@ export default defineConfig({
   preload: {
     build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } },
   },
-  renderer: { plugins: [react()], build: { chunkSizeWarningLimit: 3000 } },
+  renderer: {
+    plugins: [react()],
+    build: { chunkSizeWarningLimit: 3000, license: { fileName: 'licenses.md' } },
+  },
 })

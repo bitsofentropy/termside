@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0
+
+The first release.
+
+- Terminals in tabs and splits, connected to servers through SSH or running on your computer
+- A file tree that follows the shell, with drag and drop in both directions
+- An editor for remote files, with syntax highlighting, conflict detection and `sudo`
+- CPU, RAM, disk and uptime of the active server in the status bar
+- Passwords, private keys, SSH agent, two-factor prompts and jump hosts
+- Local, remote and SOCKS5 port forwarding
+- Import of `~/.ssh/config`
+- Tabs, splits and open files come back after a restart
+- Dark and light theme, English and German
+
+Known limits: The installers are not signed with a paid certificate, so Windows and macOS show a
+warning. The [README](https://github.com/bitsofentropy/termside#install) explains how to open the
+app. On Windows, the file tree does not follow local terminals.

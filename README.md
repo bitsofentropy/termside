@@ -38,10 +38,28 @@ platform, and nothing has to be installed on your servers.
 
 ## Install
 
-Installers will be attached to the [releases](https://github.com/bitsofentropy/termside/releases)
-as soon as there is a first one. Until then, run Termside from source with
-[Node.js](https://nodejs.org) 22.18 or newer. Linux also needs a C++ compiler, `make` and Python for
-the local terminals:
+Download the file for your system from the
+[latest release](https://github.com/bitsofentropy/termside/releases/latest):
+
+| System | File |
+| --- | --- |
+| Windows 10 and 11 | `…-win-setup.exe`, or `…-win-x64.exe` to run it without installation |
+| macOS, Apple silicon | `…-mac-arm64.dmg` |
+| macOS, Intel | `…-mac-x64.dmg` |
+| Debian, Ubuntu | `…-linux-amd64.deb` |
+| Other Linux distributions | `…-linux-x86_64.AppImage` |
+
+The installers are not signed with a paid certificate, so your system warns you the first time:
+
+- **Windows:** choose _More info_ → _Run anyway_.
+- **macOS:** open Termside once, then choose _Open Anyway_ in _System Settings → Privacy & Security_.
+
+`SHA256SUMS.txt` in every release lets you check your download.
+
+### From source
+
+You need [Node.js](https://nodejs.org) 22.18 or newer. Linux also needs a C++ compiler, `make` and
+Python for the local terminals:
 
 ```bash
 git clone https://github.com/bitsofentropy/termside.git
@@ -51,8 +69,7 @@ npx install-electron
 npm run dev
 ```
 
-`npm run pack` builds an installer for your platform in `dist/`. The builds are not signed yet, so
-Windows and macOS show a warning when you open them for the first time.
+`npm run pack` builds the installers for your platform in `dist/`.
 
 ## Shortcuts
 

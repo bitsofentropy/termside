@@ -1,0 +1,107 @@
+/**
+ * Checks that a packaged app works on this system: it starts, opens a local terminal and
+ * connects to a server. Unlike e2e.ts it needs no sshd, so it runs on every platform.
+ *
+ *   APP=<path of the executable> npm run test:smoke
+ *   SHOTS=<folder>              additionally saves screenshots
+ */
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { existsSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron, type Page } from 'playwright-core'
+import ssh2 from 'ssh2'
+
+const executablePath = process.env.APP
+assert(executablePath, 'Set APP to the executable of the packaged app')
+const dir = mkdtempSync(join(tmpdir(), 'termside-smoke-'))
+
+// A minimal server with a shell that only listens
+let received = ''
+const { private: hostKey } = ssh2.utils.generateKeyPairSync('ed25519')
+const server = new ssh2.Server({ hostKeys: [hostKey] }, (client) => {
+  client.on('error', () => {})
+  client.on('authentication', (auth) => {
+    if (auth.method === 'password' && auth.password === 'correct') auth.accept()
+    else auth.reject(['password'])
+  })
+  client.on('session', (accept) => {
+    const session = accept()
+    session.on('pty', (acceptPty) => acceptPty?.())
+    session.on('shell', (acceptShell) => {
+      const shell = acceptShell()
+      shell.write('Welcome to the test server\r\n$ ')
+      shell.on('data', (data: Buffer) => {
+        received += data.toString()
+        shell.write(data)
+      })
+    })
+  })
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const { port } = server.address() as { port: number }
+
+const app = await _electron.launch({
+  executablePath,
+  args: ['--lang=en-US', ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : [])],
+  env: { ...process.env, TERMSIDE_DATA_DIR: join(dir, 'data') } as Record<string, string>,
+})
+
+const step = (name: string) => console.log(`✓ ${name}`)
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS)
+    await page.screenshot({ path: join(process.env.SHOTS, `${process.platform}-${name}.png`) })
+}
+const eventually = async (check: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 200; i++) {
+    if (await check()) return
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  assert.fail(`Timed out: ${what}`)
+}
+
+const page = await app.firstWindow()
+const problems: string[] = []
+page.on('pageerror', (error) => problems.push(String(error)))
+try {
+  page.setDefaultTimeout(20_000)
+  const connected = () => page.locator('.tab .dot.connected').count()
+
+  await page.locator('.welcome').waitFor()
+  await shot(page, 'welcome')
+  step(`starts on ${process.platform} ${process.arch}`)
+
+  await page.locator('.welcome').getByRole('button', { name: 'Local terminal' }).click()
+  await eventually(async () => (await connected()) === 1, 'local terminal')
+  const marker = join(dir, 'marker')
+  await page.keyboard.type(`echo ok > '${marker}'`)
+  await page.keyboard.press('Enter')
+  await eventually(() => existsSync(marker), 'command in the local terminal')
+  await page.locator('.row').first().waitFor()
+  await page.locator('.meter', { hasText: 'RAM' }).waitFor()
+  await shot(page, 'local')
+  step('runs commands in a local terminal and shows files and stats')
+
+  await page.locator('.quick-connect input').fill(`tester@127.0.0.1:${port}`)
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Trust & connect' }).click()
+  await page.locator('dialog input[type=password]').fill('correct')
+  await page.keyboard.press('Enter')
+  await eventually(async () => (await connected()) === 2, 'SSH connection')
+  await page.keyboard.type('hello')
+  await eventually(() => received.includes('hello'), 'input arrives at the server')
+  await shot(page, 'ssh')
+  step('connects to a server with a password')
+
+  assert.deepEqual(problems, [], 'no errors in the window')
+} catch (error) {
+  await shot(page, 'failure').catch(() => {})
+  console.error('Errors in the window:', problems)
+  throw error
+} finally {
+  await app.close()
+  server.close()
+}
+process.exit(0) // connections of the server may still be open
