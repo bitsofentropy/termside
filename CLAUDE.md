@@ -63,5 +63,6 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   Windows; only `src/main/local` converts them.
 - UI texts live in `lib/i18n.ts` in English and German. Both must always be complete (type-checked).
 - Colors come from the CSS variables in `styles.css`. Check changes in the dark and light theme.
+  Skins of the user (`lib/skins.ts`) override these variables, and derive most of them from a few colors.
 - App shortcuts use Ctrl+Shift (Cmd on macOS), because plain Ctrl belongs to the shell.
 - Describe Termside as an independent project, or as an alternative to other SSH tools.

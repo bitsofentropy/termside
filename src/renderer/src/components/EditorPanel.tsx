@@ -20,7 +20,7 @@ import { basename } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { useShown } from '../lib/shown'
 import { confirm, get, toast, useStore } from '../lib/store'
-import { useDark } from '../lib/theme'
+import { useDark, useSkin } from '../lib/theme'
 
 const legacy = (load: () => Promise<StreamParser<unknown>>) => async () => StreamLanguage.define(await load())
 
@@ -86,6 +86,7 @@ export function EditorPanel({ api, params }: IDockviewPanelProps<EditorParams>) 
   const { sessionId, path } = params
   const t = useT()
   const dark = useDark()
+  const monoFont = useSkin()?.monoFont
   const fontSize = useStore((s) => s.settings.fontSize)
   const session = useStore((s) => s.sessions[sessionId])
   const dirty = useStore((s) => s.dirtyPanels.includes(api.id))
@@ -231,7 +232,8 @@ export function EditorPanel({ api, params }: IDockviewPanelProps<EditorParams>) 
 
   useEffect(() => {
     view.current?.dispatch({ effects: appearance.reconfigure(look()) })
-  }, [dark, fontSize])
+    view.current?.requestMeasure() // the characters may have another width
+  }, [dark, monoFont, fontSize])
 
   if (!file && !connected && session) {
     return (

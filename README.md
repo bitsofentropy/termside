@@ -32,7 +32,7 @@ platform, and nothing has to be installed on your servers.
 - **Import** – takes over the hosts of your `~/.ssh/config`, including jump hosts and port forwards.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
   two-factor prompts and jump hosts.
-- **Dark and light theme**, English and German.
+- **Dark and light theme**, and your own skins with other colors and fonts. English and German.
 
 ![Saved connections](docs/connections.png)
 

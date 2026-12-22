@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { COLORS } from '../../../shared/colors'
 import type { AuthMethod, Profile, SecretsPatch } from '../../../shared/types'
@@ -6,9 +7,11 @@ import { call } from '../lib/api'
 import { report } from '../lib/files'
 import { type Language, useT } from '../lib/i18n'
 import { type Dialog, type Settings, set, updateSettings, useStore } from '../lib/store'
+import { skinFromCurrent, useDark, useSkin } from '../lib/theme'
 import { ForwardsDialog } from './ForwardsDialog'
 import { ImportDialog } from './ImportDialog'
 import { Modal } from './Modal'
+import { SkinDialog } from './SkinDialog'
 
 const close = () => set({ dialog: undefined })
 
@@ -19,6 +22,8 @@ export function Dialogs() {
       return <ProfileDialog key={dialog.profile.id} {...dialog} />
     case 'settings':
       return <SettingsDialog />
+    case 'skin':
+      return <SkinDialog key={dialog.skin.id} {...dialog} />
     case 'import':
       return <ImportDialog initial={dialog.preview} />
     case 'forwards':
@@ -125,6 +130,8 @@ function SettingsDialog() {
   const settings = useStore((s) => s.settings)
   const version = useStore((s) => s.version)
   const shells = useStore((s) => s.shells)
+  const dark = useDark()
+  const skin = useSkin()
   return (
     <Modal
       title={t('settings')}
@@ -150,6 +157,43 @@ function SettingsDialog() {
           ]}
           onChange={(theme) => updateSettings({ theme })}
         />
+        <div className="skins">
+          {settings.skins.map((item) => (
+            <div key={item.id} className="skin">
+              <button
+                type="button"
+                className="skin-name"
+                aria-pressed={settings.theme === item.id}
+                onClick={() => updateSettings({ theme: item.id })}
+              >
+                <span
+                  className="skin-sample"
+                  style={{ background: item.colors.panel, borderColor: item.colors.accent }}
+                />
+                {item.name}
+              </button>
+              <button
+                type="button"
+                className="icon-button small"
+                title={t('editSkin')}
+                onClick={() => set({ dialog: { kind: 'skin', skin: item, isNew: false } })}
+              >
+                <Pencil size={13} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() =>
+              set({
+                dialog: { kind: 'skin', skin: skinFromCurrent(t('mySkin'), dark, skin), isNew: true },
+              })
+            }
+          >
+            {t('newSkin')}
+          </button>
+        </div>
       </div>
       <div className="field">
         <span>{t('language')}</span>

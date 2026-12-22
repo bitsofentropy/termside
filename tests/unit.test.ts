@@ -7,6 +7,17 @@ import { shellQuote } from '../src/main/ssh/remote-fs'
 import { safeLocalName } from '../src/main/ssh/transfers'
 import { ProfileStore } from '../src/main/store'
 import { cdCommand, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
+import {
+  ANSI_COLORS,
+  APP_COLORS,
+  cleanFont,
+  contrast,
+  isDark,
+  mix,
+  type Skin,
+  skinVariables,
+  TERMINAL_COLORS,
+} from '../src/renderer/src/lib/skins'
 import type { Profile, ServerStats } from '../src/shared/types'
 
 describe('probe parser', () => {
@@ -108,4 +119,21 @@ test('changes the directory in every shell', () => {
   expect(parseDrivePath('C:\\')).toBe('C:')
   expect(parseDrivePath('C:\\Users\\me')).toBe('C:/Users/me')
   expect(parseDrivePath('\\\\evil\\share')).toBeUndefined()
+})
+
+test('derives the colors of a skin', () => {
+  expect(mix('#000000', '#ffffff', 0.5)).toBe('#808080')
+  expect(contrast('#000000', '#ffffff')).toBeCloseTo(21)
+  const colors = Object.fromEntries(
+    [...APP_COLORS, ...TERMINAL_COLORS, ...ANSI_COLORS].map((key) => [key, '#202020']),
+  ) as Skin['colors']
+  const skin: Skin = { id: '1', name: 'Test', uiFont: '', monoFont: cleanFont('My "Font'), colors }
+  expect(isDark(skin)).toBe(true)
+  expect(isDark({ ...skin, colors: { ...colors, panel: '#f0e8d0' } })).toBe(false)
+  expect(skinVariables(skin)['--mono']).toMatch(/^"My Font", /)
+  expect(skinVariables(skin)).not.toHaveProperty('--font')
+  expect(skinVariables(skin)['--accent-text']).toBe('#ffffff')
+  expect(skinVariables({ ...skin, colors: { ...colors, accent: '#ffe000' } })['--accent-text']).toBe(
+    '#000000',
+  )
 })

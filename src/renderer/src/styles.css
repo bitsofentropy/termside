@@ -5,6 +5,7 @@
   color-scheme: dark;
   --bg: #0b0d13;
   --panel: #12151d;
+  --terminal: var(--panel);
   --raised: #1a1e29;
   --hover: #ffffff0d;
   --active: #5b8cff26;
@@ -633,7 +634,7 @@ button:disabled {
   --dv-active-sash-color: var(--accent);
   --dv-active-sash-transition-duration: 0.1s;
   --dv-active-sash-transition-delay: 0.2s;
-  --dv-drag-over-background-color: #5b8cff33;
+  --dv-drag-over-background-color: var(--active);
   --dv-drag-over-border-color: var(--accent);
   --dv-drag-over-border: 1px solid var(--accent);
   --dv-icon-hover-background-color: var(--hover);
@@ -815,7 +816,7 @@ button:disabled {
   position: relative;
   height: 100%;
   padding: 8px 2px 4px 10px;
-  background: var(--panel);
+  background: var(--terminal);
 }
 
 .terminal-host {
@@ -1569,4 +1570,107 @@ button:disabled {
 .modal-body code {
   font: 12px var(--mono);
   overflow-wrap: anywhere;
+}
+
+/* --- Skins ------------------------------------------------------------------------------- */
+
+.modal.aside {
+  margin-right: 20px;
+}
+
+.modal.aside::backdrop {
+  background: none;
+}
+
+.skins {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.skin {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.skin-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.skin-name:hover {
+  background: var(--hover);
+}
+
+.skin-name[aria-pressed="true"] {
+  background: var(--active);
+}
+
+.skin-sample {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 4px solid;
+  border-radius: 50%;
+}
+
+.color-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px 14px;
+}
+
+.ansi-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.color-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.modal .color-field input {
+  flex: none;
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: none;
+  overflow: hidden;
+}
+
+.modal .ansi-grid .color-field input {
+  width: 100%;
+}
+
+.color-field input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-field input::-webkit-color-swatch {
+  border: 0;
+}
+
+.warning-text.warning-text {
+  color: var(--warning);
+}
+
+.push {
+  margin-right: auto;
 }

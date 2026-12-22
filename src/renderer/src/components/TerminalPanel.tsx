@@ -27,9 +27,7 @@ import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
 import { get, set, useStore } from '../lib/store'
-import { terminalThemes, useDark } from '../lib/theme'
-
-const FONT = "'JetBrains Mono Variable', 'Cascadia Mono', Menlo, Consolas, monospace"
+import { useTerminalLook } from '../lib/theme'
 
 interface Handle {
   term: Terminal
@@ -43,7 +41,6 @@ function createTerminal(
   openSearch: () => void,
 ): Handle & { dispose(): void } {
   const term = new Terminal({
-    fontFamily: FONT,
     fontSize: get().settings.fontSize,
     lineHeight: 1.2,
     cursorBlink: true,
@@ -202,7 +199,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
   const [dropping, setDropping] = useState(false)
   const session = useStore((s) => s.sessions[sessionId])
   const fontSize = useStore((s) => s.settings.fontSize)
-  const dark = useDark()
+  const { theme, fontFamily } = useTerminalLook()
   useShown(api, sessionId)
 
   useEffect(() => {
@@ -224,7 +221,8 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
 
   useEffect(() => {
     if (!handle) return
-    handle.term.options.theme = terminalThemes[dark ? 'dark' : 'light']
+    handle.term.options.theme = theme
+    handle.term.options.fontFamily = fontFamily
     handle.term.options.fontSize = fontSize
     // A new cell size needs a new grid. The observer only sees changes of the element.
     const { term } = handle
@@ -232,7 +230,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
     term.loadAddon(fit)
     fit.fit()
     fit.dispose()
-  }, [handle, dark, fontSize])
+  }, [handle, theme, fontFamily, fontSize])
 
   useEffect(() => {
     const subscription = api.onDidActiveChange(({ isActive }) => {

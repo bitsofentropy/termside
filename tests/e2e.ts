@@ -370,6 +370,53 @@ try {
   await page.locator('.connection.local').waitFor()
   await shot(page, 'local-list')
 
+  // Skins
+  const settings = page.locator('dialog.modal')
+  const variable = (name: string) =>
+    page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
+  const newSkin = async () => {
+    await page.getByTitle('Einstellungen').click()
+    await settings.getByRole('button', { name: 'Neuer Skin' }).click()
+    await settings.getByLabel('Flächen').fill('#1d2b1f')
+  }
+  await newSkin()
+  await eventually(async () => (await variable('--panel')) === '#1d2b1f', 'preview of the skin')
+  await settings.getByRole('button', { name: 'Abbrechen' }).click()
+  await settings.getByRole('button', { name: 'Schließen', exact: true }).click()
+  assert.equal(await variable('--panel'), '#ffffff', 'cancelling restores the theme')
+  await newSkin()
+  await settings.getByLabel('Name', { exact: true }).fill('Wald')
+  for (const [label, color] of [
+    ['Hintergrund', '#142016'],
+    ['Dialoge', '#26382a'],
+    ['Text', '#e4eee0'],
+    ['Akzent', '#8fd66f'],
+  ] as const) {
+    await settings.getByLabel(label).first().fill(color)
+  }
+  await settings.getByLabel('Hintergrund').last().fill('#101a12')
+  await settings.getByLabel('Text').last().fill('#d8ead2')
+  await settings.getByLabel('Schriftart für Terminal und Editor').fill('Liberation Mono')
+  await shot(page, 'skin')
+  await settings.getByRole('button', { name: 'Speichern' }).click()
+  await settings.getByRole('button', { name: 'Wald', pressed: true }).waitFor()
+  await shot(page, 'skin-settings')
+  await settings.getByRole('button', { name: 'Schließen', exact: true }).click()
+  await page.reload()
+  await eventually(async () => (await variable('--panel')) === '#1d2b1f', 'skin after a restart')
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
+  assert.match(await variable('--mono'), /^"Liberation Mono"/)
+  await shot(page, 'skin-used')
+  await page.getByTitle('Einstellungen').click()
+  await settings.getByTitle('Skin bearbeiten').click()
+  await settings.getByTitle('Löschen').click()
+  await settings.getByRole('button', { name: 'Löschen' }).click()
+  await settings.getByRole('button', { name: 'Neuer Skin' }).waitFor()
+  assert.equal(await settings.locator('.skin').count(), 0)
+  await settings.getByRole('button', { name: 'Hell' }).click()
+  await settings.getByRole('button', { name: 'Schließen', exact: true }).click()
+  step('creates, keeps and deletes a skin')
+
   assert.deepEqual(problems, [], 'no errors in the console')
   step('no errors in the console')
 

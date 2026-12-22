@@ -11,6 +11,7 @@ import type {
   Transfer,
 } from '../../../shared/types'
 import { defaultLanguage, type Language } from './i18n'
+import type { Skin } from './skins'
 
 export interface SessionView extends Omit<SessionState, 'status'> {
   id: string
@@ -25,7 +26,9 @@ export interface SessionView extends Omit<SessionState, 'status'> {
 }
 
 export interface Settings {
-  theme: 'system' | 'dark' | 'light'
+  /** Or the id of a skin. */
+  theme: 'system' | 'dark' | 'light' | (string & {})
+  skins: Skin[]
   language: Language
   fontSize: number
   showHidden: boolean
@@ -48,6 +51,7 @@ export interface MenuItem {
 export type Dialog =
   | { kind: 'profile'; profile: Profile; isNew: boolean }
   | { kind: 'settings' }
+  | { kind: 'skin'; skin: Skin; isNew: boolean }
   | { kind: 'import'; preview: ImportPreview }
   | { kind: 'forwards'; profile: Profile }
   | {
@@ -87,6 +91,8 @@ interface State {
   menu?: { x: number; y: number; items: (MenuItem | 'separator')[] }
   toasts: Toast[]
   settings: Settings
+  /** The unsaved state of the skin that is being edited. */
+  skinPreview?: Skin
 }
 
 const SETTINGS_KEY = 'settings'
@@ -94,6 +100,7 @@ const SETTINGS_KEY = 'settings'
 function loadSettings(): Settings {
   const defaults: Settings = {
     theme: 'system',
+    skins: [],
     language: defaultLanguage(),
     fontSize: 13,
     showHidden: true,
