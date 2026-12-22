@@ -7,6 +7,7 @@ import { LocalSession } from '../src/main/local/local-session'
 import { parseVmStat } from '../src/main/local/local-stats'
 import * as remote from '../src/main/ssh/remote-fs'
 import { TransferManager } from '../src/main/ssh/transfers'
+import { parseCwd } from '../src/renderer/src/lib/format'
 import type { Profile, ServerInfo, ServerStats, SessionState, Transfer } from '../src/shared/types'
 
 const isWindows = process.platform === 'win32'
@@ -86,6 +87,27 @@ test.skipIf(isWindows)('follows the shell and passes on the size', async () => {
   session.write('stty size\r')
   await until(() => seen.output.includes('22 77'))
 })
+
+test.runIf(isWindows)(
+  'makes PowerShell report its directory',
+  async () => {
+    const { session, seen } = await start()
+    const cwds = () =>
+      seen.output
+        .split('\x1b]7;')
+        .slice(1)
+        .map((text) => parseCwd(text.slice(0, text.indexOf('\x07')), true))
+    await until(() => cwds().at(-1) === fromNative(homedir()))
+    mkdirSync(join(work, "Käse & 100% [it's]"))
+    session.write(`cd -LiteralPath '${join(work, "Käse & 100% [it''s]")}'\r`)
+    await until(() => cwds().at(-1) === `${dir}/Käse & 100% [it's]`)
+    session.write('cd HKCU:\\\r') // not a folder: stays at the last one
+    await until(() => seen.output.includes('PS HKCU:'))
+    session.write('cd C:\\\r')
+    await until(() => cwds().at(-1) === 'C:')
+  },
+  30_000,
+)
 
 test.skipIf(isWindows)(
   'stops reading while the terminal is behind',

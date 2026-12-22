@@ -99,8 +99,9 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
   takes over when it is closed.
 - **Restored tabs** are new connections. Running programs and the previous output do not come back, use
   `tmux` or `screen` on the server for that.
-- **Local terminals** start your default shell, and PowerShell on Windows. Windows does not tell where
-  PowerShell is, so the file tree does not follow it there.
+- **Local terminals** start your default shell, and PowerShell on Windows. PowerShell reports
+  its folder through its prompt. The file tree does not follow it to network paths such as
+  `\\server\share`, or if you replace the `prompt` function by hand.
 - **Importing `~/.ssh/config`** copies the hosts once, later changes are not followed. `Include`,
   wildcards and `Match host` work as in OpenSSH. `ProxyCommand` is not supported, except for the
   common `ssh -W %h:%p jumphost`.

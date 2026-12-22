@@ -6,6 +6,7 @@ import { ProbeParser } from '../src/main/ssh/probe'
 import { shellQuote } from '../src/main/ssh/remote-fs'
 import { safeLocalName } from '../src/main/ssh/transfers'
 import { ProfileStore } from '../src/main/store'
+import { parseCwd } from '../src/renderer/src/lib/format'
 import type { Profile, ServerStats } from '../src/shared/types'
 
 describe('probe parser', () => {
@@ -86,4 +87,16 @@ describe('profile store', () => {
     writeFileSync(join(dir, 'connections.json'), '{oops')
     expect(new ProfileStore(dir, vault(true)).list()).toEqual([])
   })
+})
+
+test('reads the directory that a shell reports', () => {
+  expect(parseCwd('file://host/home/a%20b', false)).toBe('/home/a b')
+  expect(parseCwd('file:///%E0%A4%A', false)).toBeUndefined()
+  expect(parseCwd('nonsense', false)).toBeUndefined()
+  expect(parseCwd('file:///C%3A%2FUsers%2FJ%C3%B6rg', true)).toBe('C:/Users/Jörg')
+  expect(parseCwd('file:///C:/', true)).toBe('C:')
+  // Would make Windows sign in to that computer
+  expect(parseCwd('file:////evil/share', true)).toBeUndefined()
+  expect(parseCwd('file:///%5C%5Cevil%5Cshare', true)).toBeUndefined()
+  expect(parseCwd('file:///home/me', true)).toBeUndefined()
 })

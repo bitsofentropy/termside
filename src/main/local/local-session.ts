@@ -7,9 +7,10 @@ import type { HostFiles, TerminalHost } from '../host'
 import { HIGH_WATER, LOW_WATER, type SessionEvents, STATS_INTERVAL } from '../ssh/session'
 import { localFiles } from './local-files'
 import { LocalStats, localInfo, processCwd } from './local-stats'
+import { powershellArgs } from './powershell'
 
 function defaultShell(): { file: string; args: string[] } {
-  if (process.platform === 'win32') return { file: 'powershell.exe', args: ['-NoLogo'] }
+  if (process.platform === 'win32') return { file: 'powershell.exe', args: powershellArgs }
   const file = process.env.SHELL || userInfo().shell || '/bin/sh'
   // Apps on macOS do not inherit PATH from a shell, so terminals start login shells there.
   return { file, args: process.platform === 'darwin' ? ['-l'] : [] }

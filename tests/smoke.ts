@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type Page } from 'playwright-core'
@@ -80,9 +80,14 @@ try {
   await page.keyboard.press('Enter')
   await eventually(() => existsSync(marker), 'command in the local terminal')
   await page.locator('.row').first().waitFor()
+  mkdirSync(join(dir, 'a folder'))
+  await page.keyboard.type(`cd '${join(dir, 'a folder')}'`)
+  await page.keyboard.press('Enter')
+  const path = () => page.locator('.path-input').inputValue()
+  await eventually(async () => (await path()).endsWith('/a folder'), 'file tree follows the shell')
   await page.locator('.meter', { hasText: 'RAM' }).waitFor()
   await shot(page, 'local')
-  step('runs commands in a local terminal and shows files and stats')
+  step('runs commands in a local terminal and shows its folder and stats')
 
   await page.locator('.quick-connect input').fill(`tester@127.0.0.1:${port}`)
   await page.keyboard.press('Enter')

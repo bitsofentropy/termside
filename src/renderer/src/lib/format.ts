@@ -31,6 +31,22 @@ export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) 
 export const joinPath = (dir: string, name: string) => (dir === '/' ? `/${name}` : `${dir}/${name}`)
 export const shellQuote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
 
+/**
+ * Reads the directory that a shell reports with OSC 7, such as "file://host/home/me".
+ *
+ * Any program can print this. On Windows, only paths on a drive are accepted: opening "//host/share"
+ * would sign in to a foreign computer.
+ */
+export function parseCwd(data: string, windows: boolean): string | undefined {
+  try {
+    const path = decodeURIComponent(/^file:\/\/[^/]*(\/.*)$/.exec(data)?.[1] ?? '')
+    if (!windows) return path || undefined
+    return /^\/([a-z]:(\/.+)?)\/?$/i.exec(path)?.[1]
+  } catch {
+    return undefined // malformed escape sequence
+  }
+}
+
 /** Parses "user@host:port", "host" and "user@[::1]:port". */
 export function parseTarget(text: string): { username: string; host: string; port: number } | null {
   const match = /^(?:ssh\s+)?(?:([^@\s]+)@)?(\[[^\]\s]+\]|[^:\s@]+)(?::(\d{1,5}))?$/.exec(text.trim())

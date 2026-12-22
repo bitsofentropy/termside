@@ -37,6 +37,7 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$version"
           grep -qx "## $version" CHANGELOG.md
       - run: npm ci
+      - run: npm test
       - run: npm run pack
       - name: Start the packaged app
         shell: bash

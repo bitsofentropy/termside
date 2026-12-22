@@ -22,7 +22,7 @@ import { useEffect, useRef, useState } from 'react'
 import { duplicateActive, setCwd, type TerminalParams, terminals } from '../lib/actions'
 import { call, on, send } from '../lib/api'
 import { report, upload } from '../lib/files'
-import { shellQuote } from '../lib/format'
+import { parseCwd, shellQuote } from '../lib/format'
 import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
@@ -94,12 +94,10 @@ function createTerminal(
   // Shells with integration report their directory themselves. This also works on servers
   // without /proc and inside of containers or nested shells.
   term.parser.registerOscHandler(7, (data) => {
-    const match = /^file:\/\/[^/]*(\/.*)$/.exec(data)
-    try {
-      if (match?.[1]) setCwd(sessionId, decodeURIComponent(match[1]))
-    } catch {
-      // malformed escape sequence
-    }
+    const session = get().sessions[sessionId]
+    const path = parseCwd(data, get().platform === 'win32' && !!session?.profile.local)
+    // Shells repeat this with every prompt, which must not undo a click in the file tree.
+    if (path && path !== session?.cwd) setCwd(sessionId, path)
     return true
   })
 

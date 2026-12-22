@@ -16,4 +16,4 @@ The first release.
 
 Known limits: The installers are not signed with a paid certificate, so Windows and macOS show a
 warning. The [README](https://github.com/bitsofentropy/termside#install) explains how to open the
-app. On Windows, the file tree does not follow local terminals.
+app.

@@ -42,7 +42,8 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 ## Conventions and design decisions
 
 - **Nothing is installed on servers**, and nothing is typed into the user's shell to track it. The
-  working directory comes from `/proc` of the shell process, which is a sibling of the probe.
+  working directory comes from `/proc` of the shell process, which is a sibling of the probe. Local
+  PowerShells on Windows report it with OSC 7, see `src/main/local/powershell.ts`.
 - The probe script must stay POSIX `sh` without single quotes and newlines (it is passed through
   any login shell).
 - **Secrets never reach the renderer** and are never stored unencrypted. The renderer only learns
