@@ -13,7 +13,11 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   one (Linux only; needs root or passwordless sudo).
 - `npm run test:e2e` – builds the app and drives it with Playwright. Without a display, use
   `xvfb-run -a`. `SHOTS=<existing folder>` saves screenshots, `APP=<path>` tests a packaged app.
+- `APP=<path> npm run test:smoke` – starts a packaged app and connects to a small built-in server.
+  Runs on every platform and before each release.
 - `npm run pack` – build installers
+- Release: set the version in `package.json`, add it to `CHANGELOG.md`, push the tag `v<version>`. The
+  workflow creates a draft release, which is published by hand.
 
 ## Structure
 
@@ -27,8 +31,10 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   - `forwards.ts`, `socks.ts` – port forwarding per saved connection, shared by its sessions
   - `ssh-config.ts`, `config-import.ts` – reads OpenSSH configurations and turns hosts into connections
 - `src/main/host.ts` – what servers and this computer have in common: a terminal, files, commands
-- `src/main/local` – local terminals. `local-files.ts` offers local files like an SFTP channel, so that
-  `remote-fs.ts` and `transfers.ts` work for both.
+- `src/main/local` – local terminals. `shells.ts` finds the shells, `elevated.ts` runs them as
+  administrator in a second process, `shell-files.ts` manages the files of WSL with commands.
+  `local-files.ts` offers local files like an SFTP channel. So `remote-fs.ts` and `transfers.ts` work
+  for all of them.
 - `src/main/ipc.ts` – connects the SSH code with the renderer; prompts, drag and drop
 - `src/main/store.ts` – saved connections and encrypted secrets
 - `src/preload` – minimal bridge, no logic
@@ -38,7 +44,8 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 ## Conventions and design decisions
 
 - **Nothing is installed on servers**, and nothing is typed into the user's shell to track it. The
-  working directory comes from `/proc` of the shell process, which is a sibling of the probe.
+  working directory comes from `/proc` of the shell process, which is a sibling of the probe. Local
+  PowerShells on Windows report it with OSC 7, see `src/main/local/powershell.ts`.
 - The probe script must stay POSIX `sh` without single quotes and newlines (it is passed through
   any login shell).
 - **Secrets never reach the renderer** and are never stored unencrypted. The renderer only learns
@@ -51,9 +58,11 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   is closed when its last panel is closed.
 - The layout of the tabs is saved in the renderer (`lib/workspace.ts`). Restored sessions are `idle` and
   connect when one of their tabs becomes visible, so that a start does not ask for many passwords.
-- A local terminal is a session whose profile has `local: true`. Paths use `/` in the whole app, also on
+- A local terminal is a session whose profile has `local: true`. WSL has its own files, so code about
+  files asks `hasLocalFiles()` instead. Paths use `/` in the whole app, also on
   Windows; only `src/main/local` converts them.
 - UI texts live in `lib/i18n.ts` in English and German. Both must always be complete (type-checked).
 - Colors come from the CSS variables in `styles.css`. Check changes in the dark and light theme.
+  Skins of the user (`lib/skins.ts`) override these variables, and derive most of them from a few colors.
 - App shortcuts use Ctrl+Shift (Cmd on macOS), because plain Ctrl belongs to the shell.
 - Describe Termside as an independent project, or as an alternative to other SSH tools.

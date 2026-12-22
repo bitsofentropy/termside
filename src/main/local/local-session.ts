@@ -1,70 +1,61 @@
-import { spawn } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { homedir, hostname, userInfo } from 'node:os'
-import type { IPty } from 'node-pty'
-import type { Profile } from '../../shared/types'
+import { type Profile, wslDistro } from '../../shared/types'
 import { AppError } from '../errors'
 import type { HostFiles, TerminalHost } from '../host'
+import { ProbeParser, wslProbeScript } from '../ssh/probe'
 import { HIGH_WATER, LOW_WATER, type SessionEvents, STATS_INTERVAL } from '../ssh/session'
+import { type Elevate, openElevated } from './elevated'
 import { localFiles } from './local-files'
 import { LocalStats, localInfo, processCwd } from './local-stats'
+import { collect, ShellFiles } from './shell-files'
+import { type Pty, type Size, shellCommand, spawnShell, wslCommand } from './shells'
 
-function defaultShell(): { file: string; args: string[] } {
-  if (process.platform === 'win32') return { file: 'powershell.exe', args: ['-NoLogo'] }
-  const file = process.env.SHELL || userInfo().shell || '/bin/sh'
-  // Apps on macOS do not inherit PATH from a shell, so terminals start login shells there.
-  return { file, args: process.platform === 'darwin' ? ['-l'] : [] }
-}
-
-function shellEnv(): Record<string, string> {
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    // Settings for this app must not change the programs that are started in its terminals.
-    if (value !== undefined && !/^(ELECTRON_|TERMSIDE_|CHROME_DESKTOP$|NODE_ENV$)/.test(key)) env[key] = value
-  }
-  env.COLORTERM = 'truecolor'
-  env.TERM_PROGRAM = 'Termside'
-  // Without a language, shells on macOS cannot show umlauts.
-  if (process.platform === 'darwin') env.LANG ??= 'en_US.UTF-8'
-  return env
+/** What a local session needs from the system. Tests replace it. */
+export interface LocalSystem {
+  elevate: Elevate
+  wslCommand: typeof wslCommand
 }
 
 /** A shell on this computer that behaves like a connection to a server. */
 export class LocalSession implements TerminalHost {
   readonly profile: Profile
   sudoPassword?: string
-  private pty?: IPty
+  private pty?: Pty
   private closed = false
   private paused = false
   private unacked = 0
   private lastCwd?: string
+  private readonly distro?: string
   private readonly stats = new LocalStats()
+  private probe?: ChildProcess
+  private files?: ShellFiles
+  private readonly openFiles = new Set<ShellFiles>()
   private timers: NodeJS.Timeout[] = []
   private cwdTimers: NodeJS.Timeout[] = []
+  private readonly system: LocalSystem
 
   constructor(
     profile: Profile,
-    private size: { cols: number; rows: number },
+    private size: Size,
     private readonly on: SessionEvents,
+    system: Pick<LocalSystem, 'elevate'> & Partial<LocalSystem>,
   ) {
     this.profile = { ...profile, username: userInfo().username, host: hostname() }
+    this.distro = wslDistro(profile)
+    this.system = { wslCommand, ...system }
   }
 
   async connect(): Promise<void> {
     this.on.state({ status: 'connecting' })
+    const marker = `TERMSIDE_TAB=${randomUUID()}`
     try {
-      // Loaded on demand: SSH has to work even if the native module does not.
-      const { spawn: spawnPty } = await import('node-pty')
-      if (this.closed) return
-      const { file, args } = defaultShell()
-      const pty = spawnPty(file, args, {
-        name: 'xterm-256color',
-        ...this.size,
-        cwd: homedir(),
-        env: shellEnv(),
-        encoding: process.platform === 'win32' ? undefined : null, // raw bytes, as with SSH
-      })
+      const pty = await this.open(marker)
+      // The tab may have been closed during the question for administrator rights.
+      if (this.closed) return pty.kill()
       this.pty = pty
-      pty.onData((data: string | Buffer) => {
+      pty.onData((data) => {
         const bytes = Buffer.from(data as string)
         this.unacked += bytes.length
         if (this.unacked > HIGH_WATER && !this.paused) {
@@ -82,7 +73,8 @@ export class LocalSession implements TerminalHost {
       return
     }
     this.on.state({ status: 'connected' })
-    this.on.info(localInfo())
+    if (this.distro) this.startProbe(marker)
+    else this.on.info(localInfo())
     const sample = () => void this.reportStats()
     sample()
     // The second sample follows quickly because CPU usage needs a difference.
@@ -94,16 +86,68 @@ export class LocalSession implements TerminalHost {
     void this.reportCwd()
   }
 
+  private open(marker: string): Promise<Pty> {
+    const { shell, admin } = this.profile
+    if (this.distro) {
+      const [name = '', value = ''] = marker.split('=')
+      const command = this.system.wslCommand(this.distro)
+      // WSLENV lists the variables that WSL passes on.
+      const names = [process.env.WSLENV, name, 'COLORTERM', 'TERM_PROGRAM'].filter(Boolean).join(':')
+      return spawnShell({ ...command, env: { [name]: value, WSLENV: names } }, this.size)
+    }
+    if (admin) return openElevated(shell ?? 'powershell', this.size, this.system.elevate)
+    return spawnShell(shellCommand(shell), this.size)
+  }
+
+  /** Starts a command in the distribution. */
+  private readonly startInWsl = (command: string[]): ChildProcess => {
+    const { file, args } = this.system.wslCommand(this.distro as string, command)
+    return spawn(file, args, { windowsHide: true })
+  }
+
+  /** The same probe as on servers. It reports the usage of the virtual machine. */
+  private startProbe(marker: string): void {
+    const probe = this.startInWsl(['/bin/sh', '-c', wslProbeScript(marker)])
+    this.probe = probe
+    const parser = new ProbeParser({
+      info: this.on.info,
+      stats: this.on.stats,
+      cwd: (path) => this.setCwd(path),
+    })
+    probe.stdout?.setEncoding('utf8').on('data', (text: string) => {
+      if (!this.closed) parser.push(text)
+    })
+    probe.stderr?.resume()
+    probe.stdin?.on('error', () => {})
+    const ended = () => {
+      this.probe = undefined
+    }
+    probe.on('error', ended)
+    probe.on('close', ended)
+  }
+
+  private setCwd(path: string): void {
+    if (this.closed || path === this.lastCwd) return
+    this.lastCwd = path
+    this.on.cwd(path)
+  }
+
   private async reportStats(): Promise<void> {
+    if (this.distro) {
+      this.probe?.stdin?.write('s\n')
+      return
+    }
     const stats = await this.stats.sample().catch(() => null)
     if (stats && !this.closed) this.on.stats(stats)
   }
 
   private async reportCwd(): Promise<void> {
-    const path = this.pty && (await processCwd(this.pty.pid))
-    if (!path || this.closed || path === this.lastCwd) return
-    this.lastCwd = path
-    this.on.cwd(path)
+    if (this.distro) {
+      this.probe?.stdin?.write('c\n')
+      return
+    }
+    const path = this.pty?.pid && (await processCwd(this.pty.pid))
+    if (path) this.setCwd(path)
   }
 
   write(data: string): void {
@@ -130,31 +174,37 @@ export class LocalSession implements TerminalHost {
 
   async openSftp(): Promise<HostFiles> {
     if (this.closed) throw new AppError('EFAIL', 'Not connected')
-    return localFiles
+    if (!this.distro) return localFiles
+    const files = new ShellFiles(this.startInWsl)
+    this.openFiles.add(files)
+    files.on('close', () => {
+      this.openFiles.delete(files)
+      if (this.files === files) this.files = undefined
+    })
+    return files
   }
 
-  sftp = () => this.openSftp()
+  async sftp(): Promise<HostFiles> {
+    if (this.files) return this.files
+    const files = await this.openSftp()
+    if (files instanceof ShellFiles) this.files = files
+    return files
+  }
 
-  exec(command: string, input: string): Promise<{ code: number; stdout: Buffer; stderr: string }> {
-    return new Promise((resolve, reject) => {
-      const child = spawn('/bin/sh', ['-c', command], { cwd: homedir() })
-      const out: Buffer[] = []
-      const err: Buffer[] = []
-      child.stdout.on('data', (d: Buffer) => out.push(d))
-      child.stderr.on('data', (d: Buffer) => err.push(d))
-      child.on('error', reject)
-      child.on('close', (code) =>
-        resolve({ code: code ?? -1, stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString() }),
-      )
-      child.stdin.on('error', () => {}) // the command does not have to read its input
-      child.stdin.end(input)
-    })
+  async exec(command: string, input: string): Promise<{ code: number; stdout: Buffer; stderr: string }> {
+    const args = ['/bin/sh', '-c', command]
+    return collect(
+      this.distro ? this.startInWsl(args) : spawn('/bin/sh', args.slice(1), { cwd: homedir() }),
+      input,
+    )
   }
 
   close(error?: string): void {
     if (this.closed) return
     this.closed = true
     for (const timer of [...this.timers, ...this.cwdTimers]) clearTimeout(timer)
+    this.probe?.kill()
+    for (const files of this.openFiles) files.end()
     this.pty?.kill()
     this.on.state({ status: 'closed', error })
   }

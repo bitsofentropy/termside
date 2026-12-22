@@ -32,6 +32,7 @@ import { call } from '../lib/api'
 import {
   dragOut,
   hasSudo,
+  isLocal,
   navigate,
   navigateTo,
   patchTree,
@@ -75,7 +76,7 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
   const { root, selected } = tree
   const connected = useStore((s) => s.sessions[id]?.status === 'connected')
   const cwd = useStore((s) => s.sessions[id]?.cwd)
-  const local = useStore((s) => s.sessions[id]?.profile.local)
+  const local = useStore(() => isLocal(id))
   const showHidden = useStore((s) => s.settings.showHidden)
   const [editingPath, setEditingPath] = useState<string>()
   const [dropDir, setDropDir] = useState<string>()

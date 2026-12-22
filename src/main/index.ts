@@ -2,12 +2,15 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
 import { dragDirectory, registerIpc } from './ipc'
+import { elevatedPipe, runElevatedShell } from './local/elevated'
 
 const isMac = process.platform === 'darwin'
 const dragDir = dragDirectory()
+const pipe = elevatedPipe(process.argv)
 
 // Lets tests and portable installations use their own data folder.
-if (process.env.TERMSIDE_DATA_DIR) app.setPath('userData', process.env.TERMSIDE_DATA_DIR)
+if (pipe) app.setPath('userData', join(dragDir, 'elevated'))
+else if (process.env.TERMSIDE_DATA_DIR) app.setPath('userData', process.env.TERMSIDE_DATA_DIR)
 
 function createWindow(): void {
   let dirtyCount = 0
@@ -67,7 +70,13 @@ function createWindow(): void {
   else void window.loadFile(join(import.meta.dirname, '../renderer/index.html'))
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (pipe) {
+  // This process only runs a shell with administrator rights for the actual app.
+  app.disableHardwareAcceleration()
+  void runElevatedShell(pipe)
+    .catch(() => {}) // the app is already gone
+    .finally(() => app.exit())
+} else if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', () => {

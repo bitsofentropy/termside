@@ -1,11 +1,13 @@
-import { Plus, SquareTerminal } from 'lucide-react'
+import { ChevronDown, Plus, SquareTerminal } from 'lucide-react'
 import { editProfile, openLocal, openSession, profileLabel } from '../lib/actions'
 import { useT } from '../lib/i18n'
-import { useStore } from '../lib/store'
+import { shellItems } from '../lib/shell-menu'
+import { set, useStore } from '../lib/store'
 
 export function Welcome() {
   const t = useT()
   const profiles = useStore((s) => s.profiles)
+  const shells = useStore((s) => s.shells)
   return (
     <div className="welcome">
       <div className="welcome-inner">
@@ -31,6 +33,20 @@ export function Welcome() {
             </span>
             <strong>{t('localTerminal')}</strong>
           </button>
+          {shells.length > 0 && (
+            <button
+              type="button"
+              className="card add"
+              onClick={async ({ clientX: x, clientY: y }) =>
+                set({ menu: { x, y, items: await shellItems() } })
+              }
+            >
+              <span className="avatar">
+                <ChevronDown size={16} />
+              </span>
+              <strong>{t('chooseShell')}</strong>
+            </button>
+          )}
           <button type="button" className="card add" onClick={() => editProfile()}>
             <span className="avatar">
               <Plus size={16} />

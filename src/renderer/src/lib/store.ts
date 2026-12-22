@@ -11,6 +11,7 @@ import type {
   Transfer,
 } from '../../../shared/types'
 import { defaultLanguage, type Language } from './i18n'
+import type { Skin } from './skins'
 
 export interface SessionView extends Omit<SessionState, 'status'> {
   id: string
@@ -25,13 +26,17 @@ export interface SessionView extends Omit<SessionState, 'status'> {
 }
 
 export interface Settings {
-  theme: 'system' | 'dark' | 'light'
+  /** Or the id of a skin. */
+  theme: 'system' | 'dark' | 'light' | (string & {})
+  skins: Skin[]
   language: Language
   fontSize: number
   showHidden: boolean
   sidebarOpen: boolean
   sidebarWidth: number
   restoreTabs: boolean
+  /** The shell of local terminals, on Windows. */
+  localShell?: string
 }
 
 export interface MenuItem {
@@ -46,6 +51,7 @@ export interface MenuItem {
 export type Dialog =
   | { kind: 'profile'; profile: Profile; isNew: boolean }
   | { kind: 'settings' }
+  | { kind: 'skin'; skin: Skin; isNew: boolean }
   | { kind: 'import'; preview: ImportPreview }
   | { kind: 'forwards'; profile: Profile }
   | {
@@ -68,6 +74,8 @@ interface State {
   platform: string
   version: string
   canStoreSecrets: boolean
+  /** The local shells to choose from. Empty if there is only the default one. */
+  shells: string[]
   profiles: Profile[]
   sessions: Record<string, SessionView>
   /** The session that the sidebar and the status bar belong to. */
@@ -83,6 +91,8 @@ interface State {
   menu?: { x: number; y: number; items: (MenuItem | 'separator')[] }
   toasts: Toast[]
   settings: Settings
+  /** The unsaved state of the skin that is being edited. */
+  skinPreview?: Skin
 }
 
 const SETTINGS_KEY = 'settings'
@@ -90,6 +100,7 @@ const SETTINGS_KEY = 'settings'
 function loadSettings(): Settings {
   const defaults: Settings = {
     theme: 'system',
+    skins: [],
     language: defaultLanguage(),
     fontSize: 13,
     showHidden: true,
@@ -108,6 +119,7 @@ export const useStore = create<State>(() => ({
   platform: '',
   version: '',
   canStoreSecrets: true,
+  shells: [],
   profiles: [],
   sessions: {},
   dirtyPanels: [],

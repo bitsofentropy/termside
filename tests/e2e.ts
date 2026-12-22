@@ -40,12 +40,13 @@ Host legacy
 `,
 )
 
-const launch = () =>
+const launch = (flags: string[] = []) =>
   _electron.launch({
     executablePath: process.env.APP ?? (electronPath as unknown as string),
     args: [
       ...(process.env.APP ? [] : ['.']),
       '--lang=en-US',
+      ...flags,
       // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
       ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
     ],
@@ -327,6 +328,13 @@ try {
   await page.locator('.tab').first().locator('.tab-close').click()
   await eventually(async () => (await page.locator('.tab').count()) === before.length - 1, 'closed terminal')
   await page.locator('.tab', { hasText: 'app.yaml' }).click()
+  // The last change must not get lost if the window is too busy to save while the app quits.
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const end = performance.now() + 2000
+      while (performance.now() < end);
+    }, 0)
+  })
   await app.close()
   app = await launch()
   page = await openWindow()
@@ -369,8 +377,85 @@ try {
   await page.locator('.connection.local').waitFor()
   await shot(page, 'local-list')
 
+  // Skins
+  const settings = page.locator('dialog.modal')
+  const variable = (name: string) =>
+    page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
+  const newSkin = async () => {
+    await page.getByTitle('Einstellungen').click()
+    await settings.getByRole('button', { name: 'Neuer Skin' }).click()
+    await settings.getByLabel('Flächen').fill('#1d2b1f')
+  }
+  await newSkin()
+  await eventually(async () => (await variable('--panel')) === '#1d2b1f', 'preview of the skin')
+  await settings.getByRole('button', { name: 'Abbrechen' }).click()
+  await settings.getByRole('button', { name: 'Schließen', exact: true }).click()
+  assert.equal(await variable('--panel'), '#ffffff', 'cancelling restores the theme')
+  await newSkin()
+  await settings.getByLabel('Name', { exact: true }).fill('Wald')
+  for (const [label, color] of [
+    ['Hintergrund', '#142016'],
+    ['Dialoge', '#26382a'],
+    ['Text', '#e4eee0'],
+    ['Akzent', '#8fd66f'],
+  ] as const) {
+    await settings.getByLabel(label).first().fill(color)
+  }
+  await settings.getByLabel('Hintergrund').last().fill('#101a12')
+  await settings.getByLabel('Text').last().fill('#d8ead2')
+  await settings.getByLabel('Schriftart für Terminal und Editor').fill('Liberation Mono')
+  await shot(page, 'skin')
+  await settings.getByRole('button', { name: 'Speichern' }).click()
+  await settings.getByRole('button', { name: 'Wald', pressed: true }).waitFor()
+  await shot(page, 'skin-settings')
+  await settings.getByRole('button', { name: 'Schließen', exact: true }).click()
+  await page.reload()
+  await eventually(async () => (await variable('--panel')) === '#1d2b1f', 'skin after a restart')
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
+  assert.match(await variable('--mono'), /^"Liberation Mono"/)
+  await shot(page, 'skin-used')
+  await page.getByTitle('Einstellungen').click()
+  await settings.getByTitle('Skin bearbeiten').click()
+  const exported = join(work, 'skin.json')
+  // Replaces the dialog of the system that asks for the place
+  await app.evaluate(({ session }, path) => {
+    session.defaultSession.once('will-download', (_event, item) => item.setSavePath(path))
+  }, exported)
+  await settings.getByTitle('Als Datei exportieren').click()
+  await eventually(() => existsSync(exported) && readFileSync(exported, 'utf8').includes('Wald'), 'export')
+  await settings.getByTitle('Löschen').click()
+  await settings.getByRole('button', { name: 'Löschen' }).click()
+  await settings.getByRole('button', { name: 'Neuer Skin' }).waitFor()
+  assert.equal(await settings.locator('.skin').count(), 0)
+  const file = settings.locator('input[type=file]')
+  await file.setInputFiles(join(work, 'project', 'app.yaml'))
+  await page.getByText('ist kein Skin von Termside').waitFor()
+  await file.setInputFiles(exported)
+  await eventually(async () => (await variable('--panel')) === '#1d2b1f', 'preview of the imported skin')
+  await settings.getByRole('button', { name: 'Speichern' }).click()
+  await settings.getByRole('button', { name: 'Wald', pressed: true }).waitFor()
+  await shot(page, 'skin-imported')
+  await settings.getByRole('button', { name: 'Hell' }).click()
+  await settings.getByRole('button', { name: 'Schließen', exact: true }).click()
+  step('creates, exports, deletes and imports a skin')
+
   assert.deepEqual(problems, [], 'no errors in the console')
   step('no errors in the console')
+
+  // With a graphics card, xterm.js adds layers that must not cover the messages above the terminal.
+  // Only this part simulates one, because that is slow.
+  await app.close()
+  app = await launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+  page = await openWindow()
+  await page.locator('.welcome').getByRole('button', { name: 'Lokales Terminal' }).click()
+  await page.locator('.tab .dot.connected').waitFor()
+  await page.locator('.terminal-host canvas.xterm-link-layer').waitFor({ state: 'attached' })
+  await page.keyboard.type('exit')
+  await page.keyboard.press('Enter')
+  await page.locator('.terminal-closed button').click()
+  await page.locator('.terminal-closed').waitFor({ state: 'detached' })
+  await page.locator('.tab .dot.connected').waitFor()
+  step('reconnects with a click on the button')
 } catch (error) {
   await shot(page, 'failure')
   console.error('Console output:', problems)

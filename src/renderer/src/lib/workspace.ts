@@ -29,6 +29,12 @@ export function rememberWorkspace(api: DockviewApi): void {
     clearTimeout(timer)
     timer = setTimeout(() => save(api), SAVE_DELAY)
   })
+  // Opened, closed and chosen tabs are saved at once: the app does not wait for a busy window when
+  // it quits, so `pagehide` may never come. The microtask lets the change finish before.
+  const saveNow = () => queueMicrotask(() => save(api))
+  api.onDidActivePanelChange(saveNow)
+  api.onDidAddPanel(saveNow)
+  api.onDidRemovePanel(saveNow)
   window.addEventListener('pagehide', () => save(api))
 }
 
@@ -41,7 +47,8 @@ export function restoreWorkspace(api: DockviewApi): void {
     for (const [id, snapshot] of Object.entries(profiles)) {
       // The connection may have been edited since its tab was opened.
       const profile = get().profiles.find((p) => p.id === snapshot.id) ?? snapshot
-      sessions[id] = { id, profile, status: 'idle', history: [] }
+      // Starting the app must not ask for administrator rights.
+      sessions[id] = { id, profile, status: profile.admin ? 'closed' : 'idle', history: [] }
     }
     set({ sessions })
     api.fromJSON(layout)

@@ -1,12 +1,15 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, expect, test, vi } from 'vitest'
+import { afterAll, describe, expect, test, vi } from 'vitest'
+import { elevatedPipe, runElevatedShell } from '../src/main/local/elevated'
 import { fromNative } from '../src/main/local/local-files'
 import { LocalSession } from '../src/main/local/local-session'
 import { parseVmStat } from '../src/main/local/local-stats'
+import { parseDistros } from '../src/main/local/shells'
 import * as remote from '../src/main/ssh/remote-fs'
 import { TransferManager } from '../src/main/ssh/transfers'
+import { cdCommand, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
 import type { Profile, ServerInfo, ServerStats, SessionState, Transfer } from '../src/shared/types'
 
 const isWindows = process.platform === 'win32'
@@ -18,7 +21,10 @@ afterAll(() => {
   for (const session of open) session.close()
 })
 
-async function start() {
+async function start(
+  shell: Partial<Profile> = {},
+  system: ConstructorParameters<typeof LocalSession>[3] = { elevate: () => Promise.reject(new Error('no')) },
+) {
   const seen = {
     states: [] as SessionState[],
     output: '',
@@ -37,6 +43,7 @@ async function start() {
     auth: 'agent',
     color: '',
     local: true,
+    ...shell,
   }
   const session = new LocalSession(
     profile,
@@ -53,6 +60,7 @@ async function start() {
         seen.info = info
       },
     },
+    system,
   )
   open.push(session)
   await session.connect()
@@ -64,7 +72,8 @@ test('runs a shell and reports the computer', async () => {
   const { session, seen } = await start()
   // The output differs from the input, which the terminal shows as well.
   session.write(isWindows ? 'echo ("a"+"bc")\r' : 'echo "a"b"ü"\r')
-  await until(() => seen.output.includes(isWindows ? 'abc' : 'abü'))
+  // The first PowerShell on a fresh Windows takes several times as long as later ones.
+  await vi.waitFor(() => expect(seen.output).toContain(isWindows ? 'abc' : 'abü'), { timeout: 30_000 })
   await until(() => seen.stats.length >= 2)
   const stats = seen.stats.at(-1) as ServerStats
   expect(seen.info?.hostname).toBeTruthy()
@@ -75,7 +84,7 @@ test('runs a shell and reports the computer', async () => {
   session.write('exit\r')
   await until(() => seen.states.at(-1)?.status === 'closed')
   expect(seen.states.at(-1)?.error).toBeUndefined()
-}, 20_000)
+}, 50_000)
 
 test.skipIf(isWindows)('follows the shell and passes on the size', async () => {
   const { session, seen } = await start()
@@ -86,6 +95,28 @@ test.skipIf(isWindows)('follows the shell and passes on the size', async () => {
   session.write('stty size\r')
   await until(() => seen.output.includes('22 77'))
 })
+
+test.runIf(isWindows)(
+  'makes PowerShell report its directory',
+  async () => {
+    const { session, seen } = await start()
+    const cwds = () =>
+      seen.output
+        .split('\x1b]7;')
+        .slice(1)
+        .map((text) => parseCwd(text.slice(0, text.indexOf('\x07')), true))
+    await until(() => cwds().at(-1) === fromNative(homedir()))
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'termside-cd-')))
+    mkdirSync(join(base, "Käse & 100% [it's]"))
+    session.write(`cd -LiteralPath '${join(base, "Käse & 100% [it''s]")}'\r`)
+    await until(() => cwds().at(-1) === `${fromNative(base)}/Käse & 100% [it's]`)
+    session.write('cd HKCU:\\\r') // not a folder: stays at the last one
+    await until(() => seen.output.includes('PS HKCU:'))
+    session.write('cd C:\\\r')
+    await until(() => cwds().at(-1) === 'C:')
+  },
+  30_000,
+)
 
 test.skipIf(isWindows)(
   'stops reading while the terminal is behind',
@@ -191,4 +222,129 @@ Pages stored in compressor:              99999.
 Pages occupied by compressor:              300.
 `
   expect(parseVmStat(text)).toBe(3250 * 16384)
+})
+
+test('runs a shell through the helper for administrators', async () => {
+  // Tests cannot answer the question for administrator rights, so the helper runs in this process.
+  let helper: Promise<void> | undefined
+  const elevate = async (args: string[]) => {
+    helper = runElevatedShell(elevatedPipe(['termside', ...args]) as string)
+  }
+  const { session, seen } = await start({ shell: isWindows ? 'cmd' : undefined, admin: true }, { elevate })
+  session.resize(77, 22)
+  session.write(isWindows ? 'set /a 41+1\r' : 'echo "a"b"ü"; stty size\r')
+  await until(() => seen.output.includes(isWindows ? '42' : 'abü'))
+  if (!isWindows) await until(() => seen.output.includes('22 77'))
+  session.write('exit\r')
+  await until(() => seen.states.at(-1)?.status === 'closed')
+  await helper
+}, 20_000)
+
+test('reports that administrator rights were refused', async () => {
+  await expect(start({ admin: true })).rejects.toThrow() // is not connected
+  expect(elevatedPipe(['termside', '--elevated-shell=../other'])).toBeUndefined()
+})
+
+test.runIf(isWindows)(
+  'follows cmd.exe',
+  async () => {
+    const { session, seen } = await start({ shell: 'cmd' })
+    const last = () =>
+      parseDrivePath(seen.output.split('\x1b]9;9;').at(-1)?.split('\x07')[0]?.split('\x1b')[0] ?? '')
+    await until(() => last() === fromNative(homedir()))
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'termside-cmd-')))
+    mkdirSync(join(base, 'Käse & 100%'))
+    session.write(`${cdCommand(`${fromNative(base)}/Käse & 100%`, 'cmd')}\r`)
+    await until(() => last() === `${fromNative(base)}/Käse & 100%`)
+  },
+  20_000,
+)
+
+test('finds the distributions of WSL', () => {
+  const key = 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{1}'
+  const line = (name: string) => `${key}\r\n    DistributionName    REG_SZ    ${name}\r\n\r\n`
+  expect(parseDistros(line('Ubuntu-24.04') + line('docker-desktop') + line('Debian'))).toEqual([
+    'Debian',
+    'Ubuntu-24.04',
+  ])
+})
+
+// On Windows, WSL_DISTRO names a real distribution. On Linux, this computer takes its place.
+const distro = isWindows ? process.env.WSL_DISTRO : 'Test'
+describe.skipIf(!distro || process.platform === 'darwin')('WSL', () => {
+  const connect = () =>
+    start(
+      { shell: `wsl:${distro}` },
+      {
+        elevate: () => Promise.reject(new Error('no')),
+        ...(!isWindows && {
+          wslCommand: (_distro: string, command: string[] = ['/bin/sh']) => ({
+            file: command[0] as string,
+            args: command.slice(1),
+          }),
+        }),
+      },
+    )
+
+  test('follows the shell and reports the distribution', async () => {
+    const { session, seen } = await connect()
+    await until(() => seen.info?.os && seen.stats.length >= 2)
+    await until(() => seen.cwds.length)
+    session.write('mkdir -p "/tmp/termside ü" && cd "/tmp/termside ü"\r')
+    await until(() => seen.cwds.at(-1) === '/tmp/termside ü')
+    session.write('exit\r')
+    await until(() => seen.states.at(-1)?.status === 'closed')
+  }, 40_000)
+
+  test('manages files, permissions and links', async () => {
+    const { session } = await connect()
+    const run = async (command: string) => (await session.exec(command, '')).stdout.toString().trim()
+    const root = await run('mktemp -d')
+    const name = `it's "a" \\b $HOME ü.txt`
+    const path = `${root}/${name}`
+    await remote.createFile(session, path)
+    await expect(remote.createFile(session, path)).rejects.toThrow()
+    await remote.chmod(session, path, 0o640)
+    const text = await remote.readText(session, path, false)
+    const saved = await remote.writeText(session, {
+      path,
+      content: 'Grüße\n',
+      encoding: 'utf8',
+      sudo: false,
+      expected: { mtime: text.mtime, size: text.size },
+    })
+    expect(saved.size).toBe(8)
+    expect((await remote.readText(session, path, false)).content).toBe('Grüße\n')
+    await run(`ln -s nowhere ${root}/dangling; mkdir ${root}/dir; ln -s dir ${root}/link`)
+    const { entries } = await remote.list(session, root)
+    const find = (wanted: string) => entries.find((entry) => entry.name === wanted)
+    expect(entries).toHaveLength(4)
+    expect(find(name)).toMatchObject({ kind: 'file', mode: 0o640, size: 8 })
+    expect(find('link')).toMatchObject({ kind: 'dir', isLink: true })
+    expect(find('dangling')).toMatchObject({ kind: 'other', isLink: true })
+    await expect(remote.list(session, `${root}/missing`)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await remote.resolvePath(session, '~')).toBe(await run('cd; pwd -P'))
+    await remote.rename(session, path, `${root}/dir/moved`)
+    await remote.remove(session, [`${root}/dir`, `${root}/link`, `${root}/dangling`])
+    expect((await remote.list(session, root)).entries).toEqual([])
+  }, 40_000)
+
+  test('copies files in both directions', async () => {
+    const { session } = await connect()
+    const root = (await session.exec('mktemp -d', '')).stdout.toString().trim()
+    const base = mkdtempSync(join(tmpdir(), 'termside-copy-'))
+    const data = Buffer.alloc(3_000_000, Buffer.from([0, 10, 13, 26, 255, 7]))
+    writeFileSync(join(base, 'data.bin'), data)
+    mkdirSync(join(base, 'back'))
+    const updates: Transfer[] = []
+    const manager = new TransferManager(
+      (t) => updates.push({ ...t }),
+      async () => true,
+    )
+    await manager.upload(session, 's', [join(base, 'data.bin')], root)
+    await manager.download(session, 's', [`${root}/data.bin`], join(base, 'back'))
+    expect(readFileSync(join(base, 'back', 'data.bin')).equals(data)).toBe(true)
+    expect(updates.at(-1)).toMatchObject({ state: 'done', bytes: data.length, total: data.length })
+    await expect(manager.upload(session, 's', [join(base, 'data.bin')], '/proc/no')).rejects.toThrow()
+  }, 40_000)
 })

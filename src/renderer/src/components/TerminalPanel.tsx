@@ -21,15 +21,13 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { duplicateActive, setCwd, type TerminalParams, terminals } from '../lib/actions'
 import { call, on, send } from '../lib/api'
-import { report, upload } from '../lib/files'
-import { shellQuote } from '../lib/format'
+import { isLocal, report, upload } from '../lib/files'
+import { parseCwd, parseDrivePath, shellQuote } from '../lib/format'
 import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
 import { get, set, useStore } from '../lib/store'
-import { terminalThemes, useDark } from '../lib/theme'
-
-const FONT = "'JetBrains Mono Variable', 'Cascadia Mono', Menlo, Consolas, monospace"
+import { useTerminalLook } from '../lib/theme'
 
 interface Handle {
   term: Terminal
@@ -43,7 +41,6 @@ function createTerminal(
   openSearch: () => void,
 ): Handle & { dispose(): void } {
   const term = new Terminal({
-    fontFamily: FONT,
     fontSize: get().settings.fontSize,
     lineHeight: 1.2,
     cursorBlink: true,
@@ -93,13 +90,20 @@ function createTerminal(
 
   // Shells with integration report their directory themselves. This also works on servers
   // without /proc and inside of containers or nested shells.
+  const isWindowsShell = () => get().platform === 'win32' && isLocal(sessionId)
+  const follow = (path?: string) => {
+    // Shells repeat this with every prompt, which must not undo a click in the file tree.
+    if (path && path !== get().sessions[sessionId]?.cwd) setCwd(sessionId, path)
+  }
   term.parser.registerOscHandler(7, (data) => {
-    const match = /^file:\/\/[^/]*(\/.*)$/.exec(data)
-    try {
-      if (match?.[1]) setCwd(sessionId, decodeURIComponent(match[1]))
-    } catch {
-      // malformed escape sequence
-    }
+    const path = parseCwd(data, isWindowsShell())
+    follow(path)
+    return true
+  })
+  // The variant of ConEmu and Windows Terminal, which our prompt for cmd.exe uses.
+  term.parser.registerOscHandler(9, (data) => {
+    if (!data.startsWith('9;') || !isWindowsShell()) return false
+    follow(parseDrivePath(data.slice(2)))
     return true
   })
 
@@ -195,7 +199,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
   const [dropping, setDropping] = useState(false)
   const session = useStore((s) => s.sessions[sessionId])
   const fontSize = useStore((s) => s.settings.fontSize)
-  const dark = useDark()
+  const { theme, fontFamily } = useTerminalLook()
   useShown(api, sessionId)
 
   useEffect(() => {
@@ -206,7 +210,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
       if (disposed || !host.current) return
       created = createTerminal(host.current, sessionId, () => setSearching(true))
       setHandle(created)
-      if (get().sessions[sessionId]?.status !== 'idle') created.connect()
+      if (get().sessions[sessionId]?.status === 'connecting') created.connect()
       if (api.isActive) created.term.focus()
     })
     return () => {
@@ -217,7 +221,8 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
 
   useEffect(() => {
     if (!handle) return
-    handle.term.options.theme = terminalThemes[dark ? 'dark' : 'light']
+    handle.term.options.theme = theme
+    handle.term.options.fontFamily = fontFamily
     handle.term.options.fontSize = fontSize
     // A new cell size needs a new grid. The observer only sees changes of the element.
     const { term } = handle
@@ -225,7 +230,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
     term.loadAddon(fit)
     fit.fit()
     fit.dispose()
-  }, [handle, dark, fontSize])
+  }, [handle, theme, fontFamily, fontSize])
 
   useEffect(() => {
     const subscription = api.onDidActiveChange(({ isActive }) => {
@@ -263,7 +268,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
         if (!dropping) return
         event.preventDefault()
         setDropping(false)
-        if (session?.profile.local) {
+        if (isLocal(sessionId)) {
           // As in other terminals: the paths are typed, so that they can be used in a command.
           const paths = [...event.dataTransfer.files].map((f) => window.termside.pathForFile(f))
           const quote = get().platform === 'win32' ? (p: string) => `"${p}"` : shellQuote
@@ -326,7 +331,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
       )}
       {dropping && (
         <div className="drop-hint">
-          {session?.profile.local ? t('insertPath') : t('dropHere', session?.cwd ?? '~')}
+          {isLocal(sessionId) ? t('insertPath') : t('dropHere', session?.cwd ?? '~')}
         </div>
       )}
     </div>

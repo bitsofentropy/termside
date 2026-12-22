@@ -1,37 +1,95 @@
 import type { ITheme } from '@xterm/xterm'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { call } from './api'
+import { ANSI_COLORS, isDark, type Skin, skinTerminal, skinVariables } from './skins'
 import { useStore } from './store'
 
+const MONO = "'JetBrains Mono Variable', 'Cascadia Mono', Menlo, Consolas, monospace"
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
+
+/** The skin in use, or the one that is being edited. */
+export const useSkin = (): Skin | undefined =>
+  useStore((s) => s.skinPreview ?? s.settings.skins.find((skin) => skin.id === s.settings.theme))
 
 export function useDark(): boolean {
   const theme = useStore((s) => s.settings.theme)
+  const skin = useSkin()
   const [system, setSystem] = useState(systemDark.matches)
   useEffect(() => {
     const update = () => setSystem(systemDark.matches)
     systemDark.addEventListener('change', update)
     return () => systemDark.removeEventListener('change', update)
   }, [])
-  return theme === 'system' ? system : theme === 'dark'
+  if (skin) return isDark(skin)
+  return theme === 'dark' || theme === 'light' ? theme === 'dark' : system
 }
 
 /** Applies the theme to the document and to the native window controls. */
 export function useApplyTheme(): void {
   const dark = useDark()
+  const skin = useSkin()
   const language = useStore((s) => s.settings.language)
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    const style = getComputedStyle(document.documentElement)
+    const root = document.documentElement
+    root.dataset.theme = dark ? 'dark' : 'light'
+    const variables = Object.entries(skin ? skinVariables(skin) : {})
+    for (const [name, value] of variables) root.style.setProperty(name, value)
+    const style = getComputedStyle(root)
     void call('app:setAppearance', {
       dark,
       background: style.getPropertyValue('--bg').trim(),
       foreground: style.getPropertyValue('--text-2').trim(),
     })
-  }, [dark])
+    return () => {
+      for (const [name] of variables) root.style.removeProperty(name)
+    }
+  }, [dark, skin])
   useEffect(() => {
     document.documentElement.lang = language
   }, [language])
+}
+
+/** Colors and font of the terminals. */
+export function useTerminalLook(): { theme: ITheme; fontFamily: string } {
+  const dark = useDark()
+  const skin = useSkin()
+  const theme = useMemo(
+    () => (skin ? skinTerminal(skin) : terminalThemes[dark ? 'dark' : 'light']),
+    [dark, skin],
+  )
+  return {
+    theme,
+    fontFamily: skin?.monoFont ? `"${skin.monoFont}", ${MONO}` : MONO,
+  }
+}
+
+/** A new skin that looks like the current theme. */
+export function skinFromCurrent(name: string, dark: boolean, current?: Skin): Skin {
+  const id = crypto.randomUUID()
+  if (current) return { ...current, id, name }
+  const style = getComputedStyle(document.documentElement)
+  const color = (variable: string) => style.getPropertyValue(variable).trim()
+  const terminal = terminalThemes[dark ? 'dark' : 'light'] as Record<string, string>
+  return {
+    id,
+    name,
+    uiFont: '',
+    monoFont: '',
+    colors: {
+      background: color('--bg'),
+      panel: color('--panel'),
+      raised: color('--raised'),
+      text: color('--text'),
+      accent: color('--accent'),
+      terminalBackground: terminal.background as string,
+      terminalText: terminal.foreground as string,
+      cursor: terminal.cursor as string,
+      ...(Object.fromEntries(ANSI_COLORS.map((key) => [key, terminal[key]])) as Record<
+        (typeof ANSI_COLORS)[number],
+        string
+      >),
+    },
+  }
 }
 
 export const terminalThemes: Record<'dark' | 'light', ITheme> = {
