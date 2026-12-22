@@ -821,6 +821,8 @@ button:disabled {
 .terminal-host {
   height: 100%;
   overflow: hidden;
+  /* Keeps the layers of xterm.js below the messages and the search field. */
+  isolation: isolate;
 }
 
 .terminal-connecting {

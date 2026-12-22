@@ -40,12 +40,13 @@ Host legacy
 `,
 )
 
-const launch = () =>
+const launch = (flags: string[] = []) =>
   _electron.launch({
     executablePath: process.env.APP ?? (electronPath as unknown as string),
     args: [
       ...(process.env.APP ? [] : ['.']),
       '--lang=en-US',
+      ...flags,
       // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
       ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
     ],
@@ -371,6 +372,21 @@ try {
 
   assert.deepEqual(problems, [], 'no errors in the console')
   step('no errors in the console')
+
+  // With a graphics card, xterm.js adds layers that must not cover the messages above the terminal.
+  // Only this part simulates one, because that is slow.
+  await app.close()
+  app = await launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+  page = await openWindow()
+  await page.locator('.welcome').getByRole('button', { name: 'Lokales Terminal' }).click()
+  await page.locator('.tab .dot.connected').waitFor()
+  await page.locator('.terminal-host canvas.xterm-link-layer').waitFor({ state: 'attached' })
+  await page.keyboard.type('exit')
+  await page.keyboard.press('Enter')
+  await page.locator('.terminal-closed button').click()
+  await page.locator('.terminal-closed').waitFor({ state: 'detached' })
+  await page.locator('.tab .dot.connected').waitFor()
+  step('reconnects with a click on the button')
 } catch (error) {
   await shot(page, 'failure')
   console.error('Console output:', problems)
