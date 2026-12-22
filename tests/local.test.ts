@@ -72,7 +72,8 @@ test('runs a shell and reports the computer', async () => {
   const { session, seen } = await start()
   // The output differs from the input, which the terminal shows as well.
   session.write(isWindows ? 'echo ("a"+"bc")\r' : 'echo "a"b"ü"\r')
-  await until(() => seen.output.includes(isWindows ? 'abc' : 'abü'))
+  // The first PowerShell on a fresh Windows takes several times as long as later ones.
+  await vi.waitFor(() => expect(seen.output).toContain(isWindows ? 'abc' : 'abü'), { timeout: 30_000 })
   await until(() => seen.stats.length >= 2)
   const stats = seen.stats.at(-1) as ServerStats
   expect(seen.info?.hostname).toBeTruthy()
@@ -83,7 +84,7 @@ test('runs a shell and reports the computer', async () => {
   session.write('exit\r')
   await until(() => seen.states.at(-1)?.status === 'closed')
   expect(seen.states.at(-1)?.error).toBeUndefined()
-}, 20_000)
+}, 50_000)
 
 test.skipIf(isWindows)('follows the shell and passes on the size', async () => {
   const { session, seen } = await start()
