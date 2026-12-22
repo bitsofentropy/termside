@@ -98,9 +98,10 @@ test.runIf(isWindows)(
         .slice(1)
         .map((text) => parseCwd(text.slice(0, text.indexOf('\x07')), true))
     await until(() => cwds().at(-1) === fromNative(homedir()))
-    mkdirSync(join(work, "Käse & 100% [it's]"))
-    session.write(`cd -LiteralPath '${join(work, "Käse & 100% [it''s]")}'\r`)
-    await until(() => cwds().at(-1) === `${dir}/Käse & 100% [it's]`)
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'termside-cd-')))
+  mkdirSync(join(base, "Käse & 100% [it's]"))
+    session.write(`cd -LiteralPath '${join(base, "Käse & 100% [it''s]")}'\r`)
+    await until(() => cwds().at(-1) === `${fromNative(base)}/Käse & 100% [it's]`)
     session.write('cd HKCU:\\\r') // not a folder: stays at the last one
     await until(() => seen.output.includes('PS HKCU:'))
     session.write('cd C:\\\r')
