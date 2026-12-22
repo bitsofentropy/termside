@@ -93,7 +93,7 @@ try {
   if (process.platform === 'win32') {
     /** Opens a shell from the menu and expects that the file tree follows it. */
     const openShell = async (name: string, command: string, folder: string) => {
-      await page.getByRole('button', { name: 'Connections', exact: true }).click()
+      await page.getByRole('tab', { name: 'Connections' }).click()
       await page.locator('.sidebar').getByTitle('Choose a shell').click()
       await shot(page, 'shells')
       await page.getByRole('menuitem', { name, exact: true }).click()
