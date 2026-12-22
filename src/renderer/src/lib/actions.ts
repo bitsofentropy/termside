@@ -1,9 +1,9 @@
 import type { DockviewApi } from 'dockview-react'
 import { COLORS } from '../../../shared/colors'
-import type { Profile } from '../../../shared/types'
+import { hasLocalFiles, type Profile, wslDistro } from '../../../shared/types'
 import { call, on, send } from './api'
 import { dropTree, getTree, navigate, navigateTo, refresh, report } from './files'
-import { basename, parseTarget, shellQuote } from './format'
+import { basename, cdCommand, parseTarget } from './format'
 import { t } from './i18n'
 import { confirm, get, set, toast, updateSession } from './store'
 import { rememberWorkspace, restoreWorkspace } from './workspace'
@@ -92,9 +92,33 @@ export const LOCAL: Profile = {
   local: true,
 }
 
-export const openLocal = () => openSession(LOCAL)
+/** Opens the shell that is chosen in the settings. */
+export const openLocal = () => openSession(localProfile())
 
-export const profileLabel = (p: Profile) => (p.local ? t('localTerminal') : p.name || targetOf(p))
+export function localProfile(): Profile {
+  const { shells, settings } = get()
+  if (shells.length === 0) return LOCAL
+  // The chosen one may have been removed from the computer.
+  const shell = shells.find((s) => s === settings.localShell) ?? shells[0]
+  return { ...LOCAL, shell }
+}
+
+export function shellLabel(shell: string): string {
+  if (shell.startsWith('wsl:')) return `${shell.slice(4)} (WSL)`
+  if (shell === 'cmd') return t('commandPrompt')
+  return shell === 'pwsh' ? 'PowerShell 7' : 'Windows PowerShell'
+}
+
+export function profileLabel(p: Profile): string {
+  if (!p.local) return p.name || targetOf(p)
+  if (!p.shell) return t('localTerminal')
+  const distro = wslDistro(p)
+  if (distro) return distro
+  return p.admin ? t('asAdmin', shellLabel(p.shell)) : shellLabel(p.shell)
+}
+
+/** Finds the shells of this computer. Distributions of WSL may be added while the app is running. */
+export const loadShells = async () => set({ shells: await call('app:shells') })
 
 /** What a connection leads to, independent of its name. */
 export const targetOf = (p: Profile) =>
@@ -184,8 +208,10 @@ export function setDirty(panelId: string, dirty: boolean): void {
 }
 
 export function changeDirectory(sessionId: string, path: string): void {
-  // The leading space keeps the command out of the history of most shells.
-  send('session:write', sessionId, ` cd ${shellQuote(path)}\r`)
+  const profile = get().sessions[sessionId]?.profile
+  const windows = get().platform === 'win32' && !!profile && hasLocalFiles(profile)
+  const shell = !windows ? 'posix' : profile.shell === 'cmd' ? 'cmd' : 'powershell'
+  send('session:write', sessionId, `${cdCommand(path, shell)}\r`)
   dock?.getPanel(sessionId)?.api.setActive()
   terminals.get(sessionId)?.focus()
 }
@@ -260,6 +286,7 @@ async function init(): Promise<void> {
   try {
     const [info, profiles] = await Promise.all([call('app:info'), call('profiles:list')])
     set({ ...info, profiles })
+    if (info.platform === 'win32') await loadShells()
   } catch (error) {
     toast(String(error), 'error')
   }

@@ -1511,6 +1511,18 @@ button:disabled {
   width: 100%;
 }
 
+.local-row {
+  flex: none;
+  position: relative;
+}
+
+.local-row .icon-button {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  translate: 0 -50%;
+}
+
 .connection.local .avatar {
   background: var(--hover);
   color: var(--text-2);

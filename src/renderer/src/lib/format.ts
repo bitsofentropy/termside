@@ -31,6 +31,10 @@ export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) 
 export const joinPath = (dir: string, name: string) => (dir === '/' ? `/${name}` : `${dir}/${name}`)
 export const shellQuote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
 
+/** Accepts paths such as "C:\Users" and returns them as the app writes them. */
+export const parseDrivePath = (path: string): string | undefined =>
+  /^([a-z]:(\/.+?)?)\/?$/i.exec(path.replaceAll('\\', '/'))?.[1]
+
 /**
  * Reads the directory that a shell reports with OSC 7, such as "file://host/home/me".
  *
@@ -41,10 +45,20 @@ export function parseCwd(data: string, windows: boolean): string | undefined {
   try {
     const path = decodeURIComponent(/^file:\/\/[^/]*(\/.*)$/.exec(data)?.[1] ?? '')
     if (!windows) return path || undefined
-    return /^\/([a-z]:(\/.+)?)\/?$/i.exec(path)?.[1]
+    return parseDrivePath(path.slice(1))
   } catch {
     return undefined // malformed escape sequence
   }
+}
+
+/** The command that changes the directory in the shell of a session. */
+export function cdCommand(path: string, shell: 'posix' | 'powershell' | 'cmd'): string {
+  // The leading space keeps the command out of the history of most shells.
+  if (shell === 'posix') return ` cd ${shellQuote(path)}`
+  const native = path.replace(/^([a-z]:)$/i, '$1/').replaceAll('/', '\\')
+  return shell === 'cmd'
+    ? `cd /d "${native}"`
+    : `Set-Location -LiteralPath '${native.replace(/['\u2018-\u201b]/g, '$&$&')}'`
 }
 
 /** Parses "user@host:port", "host" and "user@[::1]:port". */

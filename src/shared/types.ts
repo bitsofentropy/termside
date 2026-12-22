@@ -16,10 +16,21 @@ export interface Profile {
   color: string
   /** A shell on this computer instead of a connection. Never saved in the list. */
   local?: boolean
+  /** Which local shell, on Windows: "powershell", "pwsh", "cmd" or "wsl:<distribution>". */
+  shell?: string
+  /** Start the local shell as administrator, on Windows. */
+  admin?: boolean
   /** Set by the main process. The secrets themselves never reach the renderer. */
   hasPassword?: boolean
   hasPassphrase?: boolean
 }
+
+/** The distribution of a WSL terminal. It has its own files, so it is treated like a server. */
+export const wslDistro = (profile: Profile): string | undefined =>
+  profile.local && profile.shell?.startsWith('wsl:') ? profile.shell.slice(4) : undefined
+
+/** Whether the files of a session are those of this computer. */
+export const hasLocalFiles = (profile: Profile): boolean => !!profile.local && !wslDistro(profile)
 
 export interface ProfileSecrets {
   password?: string

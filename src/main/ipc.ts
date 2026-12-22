@@ -14,11 +14,13 @@ import {
   safeStorage,
 } from 'electron'
 import type { IpcCalls, IpcEvents, IpcResult, IpcSends } from '../shared/ipc'
-import type { Profile, PromptAnswer } from '../shared/types'
+import { hasLocalFiles, type Profile, type PromptAnswer } from '../shared/types'
 import { AppError, toAppError } from './errors'
 import type { TerminalHost } from './host'
+import { runAsAdministrator } from './local/elevated'
 import { toNative } from './local/local-files'
 import { LocalSession } from './local/local-session'
+import { listShells } from './local/shells'
 import { type Ask, agentSocket } from './ssh/auth'
 import { type ImportEnv, importHosts, previewImport } from './ssh/config-import'
 import { ForwardManager } from './ssh/forwards'
@@ -128,7 +130,10 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       info: (info) => emit('session:info', id, info),
     }
     const session: TerminalHost = profile.local
-      ? new LocalSession(profile, size, events)
+      ? new LocalSession(profile, size, events, {
+          elevate: (args) =>
+            runAsAdministrator(process.execPath, app.isPackaged ? args : [app.getAppPath(), ...args]),
+        })
       : new Session(
           profile,
           size,
@@ -180,6 +185,7 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       version: app.getVersion(),
       canStoreSecrets: canStoreSecrets(),
     }),
+    'app:shells': listShells,
     'app:pickKeyFile': async () => {
       const result = await dialog.showOpenDialog(window, {
         defaultPath: join(homedir(), '.ssh'),
@@ -268,7 +274,7 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       if (filePaths[0]) await transfers.download(need(id), id, remotePaths, filePaths[0])
     },
     'transfer:prepareDrag': async (id, remotePaths) => {
-      if (need(id).profile.local) {
+      if (hasLocalFiles(need(id).profile)) {
         // These files are already here, so the originals can be dragged.
         const files = remotePaths.map(toNative)
         files.forEach((file, i) => {

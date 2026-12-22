@@ -5,6 +5,7 @@
 The first release.
 
 - Terminals in tabs and splits, connected to servers through SSH or running on your computer
+- On Windows: PowerShell, Command Prompt (both also as administrator) and WSL distributions
 - A file tree that follows the shell, with drag and drop in both directions
 - An editor for remote files, with syntax highlighting, conflict detection and `sudo`
 - CPU, RAM, disk and uptime of the active server in the status bar

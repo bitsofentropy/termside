@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { DirListing, FileEntry } from '../../../shared/types'
+import { type DirListing, type FileEntry, hasLocalFiles } from '../../../shared/types'
 import { call } from './api'
 import { joinPath } from './format'
 import { t } from './i18n'
@@ -218,7 +218,10 @@ export async function dragOut(id: string, entries: FileEntry[]): Promise<void> {
   }
 }
 
-export const isLocal = (id: string) => !!getApp().sessions[id]?.profile.local
+export const isLocal = (id: string) => {
+  const profile = getApp().sessions[id]?.profile
+  return !!profile && hasLocalFiles(profile)
+}
 /** Windows has no sudo that works like the one of other systems. */
 export const hasSudo = (id: string) => !isLocal(id) || getApp().platform !== 'win32'
 

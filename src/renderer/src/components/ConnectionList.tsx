@@ -1,5 +1,6 @@
 import {
   Cable,
+  ChevronDown,
   Columns2,
   CopyPlus,
   FileInput,
@@ -18,6 +19,7 @@ import {
   deleteProfile,
   editProfile,
   LOCAL,
+  localProfile,
   newProfile,
   openForwards,
   openImport,
@@ -26,6 +28,7 @@ import {
   profileLabel,
 } from '../lib/actions'
 import { useT } from '../lib/i18n'
+import { shellItems } from '../lib/shell-menu'
 import { shortcutLabel } from '../lib/shortcuts'
 import { type MenuItem, set, useStore } from '../lib/store'
 
@@ -33,6 +36,8 @@ export function ConnectionList() {
   const t = useT()
   const profiles = useStore((s) => s.profiles)
   const sessions = useStore((s) => s.sessions)
+  const shells = useStore((s) => s.shells)
+  useStore((s) => s.settings.localShell) // is shown below the name
   const [query, setQuery] = useState('')
 
   const needle = query.toLowerCase()
@@ -51,9 +56,10 @@ export function ConnectionList() {
     { label: t('connectBelow'), icon: <Rows2 />, run: () => openSession(profile, 'below') },
   ]
 
-  const openLocalMenu = (event: React.MouseEvent) => {
+  const openLocalMenu = async (event: React.MouseEvent) => {
     event.preventDefault()
-    set({ menu: { x: event.clientX, y: event.clientY, items: openItems(LOCAL) } })
+    const { clientX: x, clientY: y } = event
+    set({ menu: { x, y, items: shells.length ? await shellItems() : openItems(LOCAL) } })
   }
 
   const openMenu = (event: React.MouseEvent, profile: Profile) => {
@@ -104,22 +110,34 @@ export function ConnectionList() {
         </button>
       </div>
       {profileLabel(LOCAL).toLowerCase().includes(needle) && (
-        <button
-          type="button"
-          className="connection local"
-          title={shortcutLabel('L')}
-          onDoubleClick={openLocal}
-          onKeyDown={(event) => event.key === 'Enter' && openLocal()}
-          onContextMenu={openLocalMenu}
-        >
-          <span className="avatar">
-            <SquareTerminal size={16} />
-          </span>
-          <span className="card-text">
-            <strong>{profileLabel(LOCAL)}</strong>
-            <small>{t('thisComputer')}</small>
-          </span>
-        </button>
+        <div className="local-row">
+          <button
+            type="button"
+            className="connection local"
+            title={shortcutLabel('L')}
+            onDoubleClick={openLocal}
+            onKeyDown={(event) => event.key === 'Enter' && openLocal()}
+            onContextMenu={(event) => void openLocalMenu(event)}
+          >
+            <span className="avatar">
+              <SquareTerminal size={16} />
+            </span>
+            <span className="card-text">
+              <strong>{profileLabel(LOCAL)}</strong>
+              <small>{shells.length ? profileLabel(localProfile()) : t('thisComputer')}</small>
+            </span>
+          </button>
+          {shells.length > 0 && (
+            <button
+              type="button"
+              className="icon-button small"
+              title={t('chooseShell')}
+              onClick={(event) => void openLocalMenu(event)}
+            >
+              <ChevronDown size={15} />
+            </button>
+          )}
+        </div>
       )}
       {profiles.length === 0 ? (
         <div className="empty">

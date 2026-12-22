@@ -99,9 +99,14 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
   takes over when it is closed.
 - **Restored tabs** are new connections. Running programs and the previous output do not come back, use
   `tmux` or `screen` on the server for that.
-- **Local terminals** start your default shell, and PowerShell on Windows. PowerShell reports
-  its folder through its prompt. The file tree does not follow it to network paths such as
-  `\\server\share`, or if you replace the `prompt` function by hand.
+- **Local terminals** start your default shell. On Windows, choose between PowerShell, the Command
+  Prompt and your WSL distributions, and set the default one in the settings. PowerShell and the
+  Command Prompt report their folder through the prompt. The file tree does not follow them to network
+  paths such as `\\server\share`, or if you replace the prompt by hand.
+- **Administrator rights on Windows:** Windows asks for permission for every such tab. Only the shell
+  gets these rights. The file tree and the editor keep those of your account.
+- **WSL** tabs work like a connection to a server: files, permissions, links and usage are those of the
+  distribution.
 - **Importing `~/.ssh/config`** copies the hosts once, later changes are not followed. `Include`,
   wildcards and `Match host` work as in OpenSSH. `ProxyCommand` is not supported, except for the
   common `ssh -W %h:%p jumphost`.

@@ -6,7 +6,7 @@ import { ProbeParser } from '../src/main/ssh/probe'
 import { shellQuote } from '../src/main/ssh/remote-fs'
 import { safeLocalName } from '../src/main/ssh/transfers'
 import { ProfileStore } from '../src/main/store'
-import { parseCwd } from '../src/renderer/src/lib/format'
+import { cdCommand, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
 import type { Profile, ServerStats } from '../src/shared/types'
 
 describe('probe parser', () => {
@@ -99,4 +99,13 @@ test('reads the directory that a shell reports', () => {
   expect(parseCwd('file:////evil/share', true)).toBeUndefined()
   expect(parseCwd('file:///%5C%5Cevil%5Cshare', true)).toBeUndefined()
   expect(parseCwd('file:///home/me', true)).toBeUndefined()
+})
+
+test('changes the directory in every shell', () => {
+  expect(cdCommand("/a b/it's", 'posix')).toBe(` cd '/a b/it'\\''s'`)
+  expect(cdCommand("C:/it's [1]", 'powershell')).toBe("Set-Location -LiteralPath 'C:\\it''s [1]'")
+  expect(cdCommand('D:', 'cmd')).toBe('cd /d "D:\\"')
+  expect(parseDrivePath('C:\\')).toBe('C:')
+  expect(parseDrivePath('C:\\Users\\me')).toBe('C:/Users/me')
+  expect(parseDrivePath('\\\\evil\\share')).toBeUndefined()
 })

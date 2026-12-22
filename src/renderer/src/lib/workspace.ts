@@ -41,7 +41,8 @@ export function restoreWorkspace(api: DockviewApi): void {
     for (const [id, snapshot] of Object.entries(profiles)) {
       // The connection may have been edited since its tab was opened.
       const profile = get().profiles.find((p) => p.id === snapshot.id) ?? snapshot
-      sessions[id] = { id, profile, status: 'idle', history: [] }
+      // Starting the app must not ask for administrator rights.
+      sessions[id] = { id, profile, status: profile.admin ? 'closed' : 'idle', history: [] }
     }
     set({ sessions })
     api.fromJSON(layout)

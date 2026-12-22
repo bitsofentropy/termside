@@ -32,6 +32,8 @@ export interface Settings {
   sidebarOpen: boolean
   sidebarWidth: number
   restoreTabs: boolean
+  /** The shell of local terminals, on Windows. */
+  localShell?: string
 }
 
 export interface MenuItem {
@@ -68,6 +70,8 @@ interface State {
   platform: string
   version: string
   canStoreSecrets: boolean
+  /** The local shells to choose from. Empty if there is only the default one. */
+  shells: string[]
   profiles: Profile[]
   sessions: Record<string, SessionView>
   /** The session that the sidebar and the status bar belong to. */
@@ -108,6 +112,7 @@ export const useStore = create<State>(() => ({
   platform: '',
   version: '',
   canStoreSecrets: true,
+  shells: [],
   profiles: [],
   sessions: {},
   dirtyPanels: [],

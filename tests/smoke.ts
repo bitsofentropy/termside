@@ -89,12 +89,41 @@ try {
   await shot(page, 'local')
   step('runs commands in a local terminal and shows its folder and stats')
 
+  let tabs = 1
+  if (process.platform === 'win32') {
+    /** Opens a shell from the menu and expects that the file tree follows it. */
+    const openShell = async (name: string, command: string, folder: string) => {
+      await page.getByRole('button', { name: 'Connections', exact: true }).click()
+      await page.locator('.sidebar').getByTitle('Choose a shell').click()
+      await shot(page, 'shells')
+      await page.getByRole('menuitem', { name, exact: true }).click()
+      tabs++
+      await eventually(async () => (await connected()) === tabs, name)
+      await page.locator('.row').first().waitFor()
+      await page.keyboard.type(command)
+      await page.keyboard.press('Enter')
+      await eventually(async () => (await path()) === folder, `file tree follows ${name}`)
+      await page.locator('.meter', { hasText: 'RAM' }).waitFor()
+      await shot(page, name.replace(/\W+/g, '-').toLowerCase())
+      step(`opens ${name}`)
+    }
+    const windows = 'C:/Windows'
+    await openShell('Command Prompt', 'cd /d C:\\Windows', windows)
+    // The runners of GitHub grant administrator rights without asking.
+    if (process.env.CI) {
+      await openShell('Command Prompt (Administrator)', 'cd /d C:\\Windows', windows)
+      await openShell('Windows PowerShell (Administrator)', 'cd C:\\Windows', windows)
+    }
+    const distro = process.env.WSL_DISTRO
+    if (distro) await openShell(`${distro} (WSL)`, 'cd /etc', '/etc')
+  }
+
   await page.locator('.quick-connect input').fill(`tester@127.0.0.1:${port}`)
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Trust & connect' }).click()
   await page.locator('dialog input[type=password]').fill('correct')
   await page.keyboard.press('Enter')
-  await eventually(async () => (await connected()) === 2, 'SSH connection')
+  await eventually(async () => (await connected()) === tabs + 1, 'SSH connection')
   await page.keyboard.type('hello')
   await eventually(() => received.includes('hello'), 'input arrives at the server')
   await shot(page, 'ssh')

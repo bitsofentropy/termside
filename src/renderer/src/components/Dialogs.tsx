@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { COLORS } from '../../../shared/colors'
 import type { AuthMethod, Profile, SecretsPatch } from '../../../shared/types'
-import { openSession, profileLabel } from '../lib/actions'
+import { localProfile, openSession, profileLabel, shellLabel } from '../lib/actions'
 import { call } from '../lib/api'
 import { report } from '../lib/files'
 import { type Language, useT } from '../lib/i18n'
@@ -124,6 +124,7 @@ function SettingsDialog() {
   const t = useT()
   const settings = useStore((s) => s.settings)
   const version = useStore((s) => s.version)
+  const shells = useStore((s) => s.shells)
   return (
     <Modal
       title={t('settings')}
@@ -173,6 +174,21 @@ function SettingsDialog() {
           onChange={(event) => updateSettings({ fontSize: Number(event.target.value) })}
         />
       </label>
+      {shells.length > 0 && (
+        <label className="field">
+          <span>{t('defaultShell')}</span>
+          <select
+            value={localProfile().shell}
+            onChange={(event) => updateSettings({ localShell: event.target.value })}
+          >
+            {shells.map((shell) => (
+              <option key={shell} value={shell}>
+                {shellLabel(shell)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="check">
         <input
           type="checkbox"

@@ -21,8 +21,8 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { duplicateActive, setCwd, type TerminalParams, terminals } from '../lib/actions'
 import { call, on, send } from '../lib/api'
-import { report, upload } from '../lib/files'
-import { parseCwd, shellQuote } from '../lib/format'
+import { isLocal, report, upload } from '../lib/files'
+import { parseCwd, parseDrivePath, shellQuote } from '../lib/format'
 import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
@@ -93,11 +93,20 @@ function createTerminal(
 
   // Shells with integration report their directory themselves. This also works on servers
   // without /proc and inside of containers or nested shells.
-  term.parser.registerOscHandler(7, (data) => {
-    const session = get().sessions[sessionId]
-    const path = parseCwd(data, get().platform === 'win32' && !!session?.profile.local)
+  const isWindowsShell = () => get().platform === 'win32' && isLocal(sessionId)
+  const follow = (path?: string) => {
     // Shells repeat this with every prompt, which must not undo a click in the file tree.
-    if (path && path !== session?.cwd) setCwd(sessionId, path)
+    if (path && path !== get().sessions[sessionId]?.cwd) setCwd(sessionId, path)
+  }
+  term.parser.registerOscHandler(7, (data) => {
+    const path = parseCwd(data, isWindowsShell())
+    follow(path)
+    return true
+  })
+  // The variant of ConEmu and Windows Terminal, which our prompt for cmd.exe uses.
+  term.parser.registerOscHandler(9, (data) => {
+    if (!data.startsWith('9;') || !isWindowsShell()) return false
+    follow(parseDrivePath(data.slice(2)))
     return true
   })
 
@@ -204,7 +213,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
       if (disposed || !host.current) return
       created = createTerminal(host.current, sessionId, () => setSearching(true))
       setHandle(created)
-      if (get().sessions[sessionId]?.status !== 'idle') created.connect()
+      if (get().sessions[sessionId]?.status === 'connecting') created.connect()
       if (api.isActive) created.term.focus()
     })
     return () => {
@@ -261,7 +270,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
         if (!dropping) return
         event.preventDefault()
         setDropping(false)
-        if (session?.profile.local) {
+        if (isLocal(sessionId)) {
           // As in other terminals: the paths are typed, so that they can be used in a command.
           const paths = [...event.dataTransfer.files].map((f) => window.termside.pathForFile(f))
           const quote = get().platform === 'win32' ? (p: string) => `"${p}"` : shellQuote
@@ -324,7 +333,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
       )}
       {dropping && (
         <div className="drop-hint">
-          {session?.profile.local ? t('insertPath') : t('dropHere', session?.cwd ?? '~')}
+          {isLocal(sessionId) ? t('insertPath') : t('dropHere', session?.cwd ?? '~')}
         </div>
       )}
     </div>

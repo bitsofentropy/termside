@@ -12,32 +12,44 @@ import type { ServerInfo, ServerStats } from '../../shared/types'
  * Rules for this script: no single quotes and no newlines, so that it can be passed as one
  * quoted argument through any login shell (bash, zsh, fish, csh, ...).
  */
-const SCRIPT = [
-  'export LC_ALL=C',
+const SIBLING = [
   's=',
-  'find_shell() { s=',
   'for c in $(cat /proc/$PPID/task/$PPID/children 2>/dev/null || pgrep -P $PPID 2>/dev/null)',
   'do case $(readlink /proc/$c/fd/0 2>/dev/null) in /dev/pts/*|/dev/tty*) s=$c',
   'return',
   'esac',
   'done',
-  '}',
-  'echo "I $(hostname 2>/dev/null || cat /proc/sys/kernel/hostname)|$( (. /etc/os-release && echo "$PRETTY_NAME") 2>/dev/null || uname -sr)"',
-  '[ -r /proc/stat ] || exit 0',
-  'n=$(grep -c "^processor" /proc/cpuinfo)',
-  'while read -r q',
-  'do case $q in ' +
-    'c) [ -n "$s" ] && [ -d /proc/$s ] || find_shell; ' +
-    '[ -n "$s" ] && echo "C $(readlink /proc/$s/cwd 2>/dev/null)";; ' +
-    's) echo "S $n"; read -r l </proc/stat; echo "$l"; ' +
-    'grep -E "^(MemTotal|MemAvailable|MemFree|Buffers|Cached|SwapTotal|SwapFree):" /proc/meminfo; ' +
-    'read -r l </proc/loadavg; echo "L $l"; read -r l </proc/uptime; echo "U $l"; ' +
-    'echo "D $(df -Pk / 2>/dev/null | tail -n 1)"; echo E;; ' +
-    'esac',
-  'done',
 ].join('; ')
 
-export const PROBE_COMMAND = `exec /bin/sh -c '${SCRIPT}'`
+/** Commands that write the process id of the shell into $s. */
+const script = (findShell: string) =>
+  [
+    'export LC_ALL=C',
+    's=',
+    `find_shell() { ${findShell}; }`,
+    'echo "I $(hostname 2>/dev/null || cat /proc/sys/kernel/hostname)|$( (. /etc/os-release && echo "$PRETTY_NAME") 2>/dev/null || uname -sr)"',
+    '[ -r /proc/stat ] || exit 0',
+    'n=$(grep -c "^processor" /proc/cpuinfo)',
+    'while read -r q',
+    'do case $q in ' +
+      'c) [ -n "$s" ] && [ -d /proc/$s ] || find_shell; ' +
+      '[ -n "$s" ] && echo "C $(readlink /proc/$s/cwd 2>/dev/null)";; ' +
+      's) echo "S $n"; read -r l </proc/stat; echo "$l"; ' +
+      'grep -E "^(MemTotal|MemAvailable|MemFree|Buffers|Cached|SwapTotal|SwapFree):" /proc/meminfo; ' +
+      'read -r l </proc/loadavg; echo "L $l"; read -r l </proc/uptime; echo "U $l"; ' +
+      'echo "D $(df -Pk / 2>/dev/null | tail -n 1)"; echo E;; ' +
+      'esac',
+    'done',
+  ].join('; ')
+
+export const PROBE_COMMAND = `exec /bin/sh -c '${script(SIBLING)}'`
+
+/**
+ * WSL starts every command on its own, so the shell is no sibling. It is the first process with a
+ * variable that only this terminal has.
+ */
+export const wslProbeScript = (marker: string) =>
+  script(`s=$(grep -l ${marker} /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3 | sort -n | head -n 1)`)
 
 interface CpuTimes {
   busy: number

@@ -18,6 +18,8 @@ import type {
 /** Request/response calls from the renderer to the main process. */
 export interface IpcCalls {
   'app:info': () => { platform: string; version: string; canStoreSecrets: boolean }
+  /** The shells to choose from. Only Windows has more than the default one. */
+  'app:shells': () => string[]
   'app:pickKeyFile': () => string | null
   'app:clipboardRead': () => string
   'app:clipboardWrite': (text: string) => void
