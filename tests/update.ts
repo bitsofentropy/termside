@@ -28,7 +28,8 @@ assert(windows || process.platform === 'darwin', 'Only Windows and macOS install
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const suffix = windows ? 'win-setup.exe' : `mac-${process.arch}.zip`
 const installer = join('dist', `Termside-${version}-${suffix}`)
-const dir = realpathSync(mkdtempSync(join(tmpdir(), 'termside-update-test-')))
+// The native variant also replaces short names such as RUNNER~1, which would not match later.
+const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'termside-update-test-')))
 const step = (name: string) => console.log(`✓ ${name}`)
 
 // Install
@@ -116,6 +117,10 @@ try {
   }
 } catch (error) {
   await shot('update-failure').catch(() => {})
+  if (windows) {
+    const command = 'Get-Process Termside*, explorer -ErrorAction SilentlyContinue | Format-List Id, Path'
+    console.error(execFileSync('powershell.exe', ['-NoProfile', '-Command', command]).toString())
+  }
   throw error
 } finally {
   await app.close().catch(() => {})
