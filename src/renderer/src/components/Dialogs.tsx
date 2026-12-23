@@ -7,7 +7,16 @@ import { call } from '../lib/api'
 import { report } from '../lib/files'
 import { type Language, useT } from '../lib/i18n'
 import { parseSkin } from '../lib/skins'
-import { type Dialog, type Settings, set, toast, updateSettings, useStore } from '../lib/store'
+import {
+  type Dialog,
+  FONT_SIZES,
+  type Settings,
+  set,
+  setFontSize,
+  toast,
+  updateSettings,
+  useStore,
+} from '../lib/store'
 import { skinFromCurrent, useDark, useSkin } from '../lib/theme'
 import { ForwardsDialog } from './ForwardsDialog'
 import { ImportDialog } from './ImportDialog'
@@ -237,10 +246,9 @@ function SettingsDialog() {
         </span>
         <input
           type="range"
-          min={9}
-          max={24}
+          {...FONT_SIZES}
           value={settings.fontSize}
-          onChange={(event) => updateSettings({ fontSize: Number(event.target.value) })}
+          onChange={(event) => setFontSize(Number(event.target.value))}
         />
       </label>
       {shells.length > 0 && (

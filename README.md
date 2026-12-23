@@ -79,7 +79,7 @@ npm run dev
 ## Shortcuts
 
 Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kbd> instead of
-<kbd>Ctrl</kbd>+<kbd>Shift</kbd>.
+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>, and also for the text size.
 
 | Shortcut | Action |
 | --- | --- |
@@ -92,6 +92,7 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>V</kbd> | Copy / paste |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Find in terminal |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Toggle sidebar |
+| <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> | Larger / smaller text in terminals and editor |
 
 ## Good to know
 

@@ -432,6 +432,24 @@ try {
   await page.keyboard.press('Enter')
   await page.locator('.terminal-closed').waitFor()
   step('opens local terminals with files and editor')
+
+  // The size belongs to all terminals and the editor
+  const sizes = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.xterm-rows, .cm-editor')].map((x) => getComputedStyle(x).fontSize),
+    )
+  const allSizes = async (size: string) => {
+    const now = await sizes()
+    return now.length > 0 && now.every((x) => x === size)
+  }
+  for (const key of ['Control++', 'Control+=', 'Control+-', 'Control++']) await page.keyboard.press(key)
+  await eventually(() => allSizes('15px'), 'larger text')
+  await shot(page, 'larger-text')
+  for (let i = 0; i < 20; i++) await page.keyboard.press('Control+-')
+  await eventually(() => allSizes('9px'), 'smallest text')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Control++')
+  await eventually(() => allSizes('13px'), 'normal text')
+  step('changes the text size')
   await page.getByRole('tab', { name: 'Verbindungen' }).click()
   await page.locator('.connection.local').waitFor()
   await shot(page, 'local-list')

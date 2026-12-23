@@ -99,7 +99,7 @@ const en = {
   white: 'White',
   brightWhite: 'Bright white',
   language: 'Language',
-  fontSize: 'Font size',
+  fontSize: 'Text size of terminals and editor',
   welcome: 'Your servers, side by side.',
   welcomeText: 'Open a connection to start. Drag a tab to an edge to place terminals next to each other.',
   recent: 'Your connections',
@@ -325,7 +325,7 @@ const de: Record<MessageKey, string> = {
   white: 'Weiß',
   brightWhite: 'Weiß (hell)',
   language: 'Sprache',
-  fontSize: 'Schriftgröße',
+  fontSize: 'Textgröße in Terminal und Editor',
   welcome: 'Deine Server, Seite an Seite.',
   welcomeText:
     'Öffne eine Verbindung, um loszulegen. Ziehe einen Tab an einen Rand, um Terminals nebeneinander anzuordnen.',

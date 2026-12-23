@@ -145,6 +145,11 @@ export function updateSettings(patch: Partial<Settings>): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(get().settings))
 }
 
+export const FONT_SIZES = { min: 9, max: 24 }
+
+export const setFontSize = (size: number) =>
+  updateSettings({ fontSize: Math.min(FONT_SIZES.max, Math.max(FONT_SIZES.min, size)) })
+
 export function updateSession(id: string, patch: Partial<SessionView>): void {
   set((s) => {
     const session = s.sessions[id]

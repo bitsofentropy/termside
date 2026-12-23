@@ -69,4 +69,5 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - Colors come from the CSS variables in `styles.css`. Check changes in the dark and light theme.
   Skins of the user (`lib/skins.ts`) override these variables, and derive most of them from a few colors.
 - App shortcuts use Ctrl+Shift (Cmd on macOS), because plain Ctrl belongs to the shell.
+  The only exceptions are Ctrl+Tab and Ctrl with plus or minus for the text size.
 - Describe Termside as an independent project, or as an alternative to other SSH tools.

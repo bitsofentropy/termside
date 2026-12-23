@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { closePanel, duplicateActive, editProfile, nextPanel, openLocal } from './actions'
-import { get, updateSettings, useStore } from './store'
+import { get, setFontSize, updateSettings, useStore } from './store'
 
 const isMac = () => get().platform === 'darwin'
 
@@ -22,6 +22,15 @@ const shortcuts: Record<string, () => void> = {
   b: () => updateSettings({ sidebarOpen: !get().settings.sidebarOpen }),
 }
 
+/**
+ * The usual keys for the text size are an exception and need no Shift, because shells do not use
+ * them. "=" is the key of "+" on many keyboards. Ctrl+_ (undo in shells) is another key.
+ */
+const zoomStep = (event: KeyboardEvent): number => {
+  if (event.altKey || !(isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return 0
+  return event.key === '+' || event.key === '=' ? 1 : event.key === '-' ? -1 : 0
+}
+
 export function useShortcuts(): void {
   useStore((s) => s.platform) // labels depend on it
   useEffect(() => {
@@ -31,6 +40,13 @@ export function useShortcuts(): void {
         event.preventDefault()
         event.stopPropagation()
         nextPanel(event.shiftKey ? -1 : 1)
+        return
+      }
+      const step = zoomStep(event)
+      if (step) {
+        event.preventDefault()
+        event.stopPropagation()
+        setFontSize(get().settings.fontSize + step)
         return
       }
       const run = shortcuts[event.key.toLowerCase()]
