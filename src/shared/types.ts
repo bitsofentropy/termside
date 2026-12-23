@@ -180,3 +180,12 @@ export type PromptRequest = { id: string; title: string } & (
 
 /** `null` means that the user dismissed the prompt. */
 export type PromptAnswer = { values: string[]; save?: boolean } | null
+
+/** A newer version of Termside. */
+export interface Update {
+  version: string
+  /** The page to download it from. */
+  url: string
+  /** Whether the app can install it by itself. */
+  canInstall: boolean
+}

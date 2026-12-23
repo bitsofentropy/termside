@@ -9,6 +9,7 @@ import type {
   ServerStats,
   SessionState,
   Transfer,
+  Update,
 } from '../../../shared/types'
 import { defaultLanguage, type Language } from './i18n'
 import type { Skin } from './skins'
@@ -35,6 +36,9 @@ export interface Settings {
   sidebarOpen: boolean
   sidebarWidth: number
   restoreTabs: boolean
+  checkUpdates: boolean
+  /** The user closed the message about this version. */
+  dismissedUpdate?: string
   /** The shell of local terminals, on Windows. */
   localShell?: string
 }
@@ -73,6 +77,8 @@ export interface Toast {
 interface State {
   platform: string
   version: string
+  /** A newer version, and how far its installation is. */
+  update?: Update & { state?: 'loading' | 'ready'; percent?: number }
   canStoreSecrets: boolean
   /** The local shells to choose from. Empty if there is only the default one. */
   shells: string[]
@@ -107,6 +113,7 @@ function loadSettings(): Settings {
     sidebarOpen: true,
     sidebarWidth: 290,
     restoreTabs: true,
+    checkUpdates: true,
   }
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }
@@ -137,6 +144,11 @@ export function updateSettings(patch: Partial<Settings>): void {
   set((s) => ({ settings: { ...s.settings, ...patch } }))
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(get().settings))
 }
+
+export const FONT_SIZES = { min: 9, max: 24 }
+
+export const setFontSize = (size: number) =>
+  updateSettings({ fontSize: Math.min(FONT_SIZES.max, Math.max(FONT_SIZES.min, size)) })
 
 export function updateSession(id: string, patch: Partial<SessionView>): void {
   set((s) => {

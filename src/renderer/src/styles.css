@@ -1324,6 +1324,12 @@ button:disabled {
   margin-right: auto;
 }
 
+.update-status {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -1447,6 +1453,10 @@ button:disabled {
   border-radius: 10px;
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
+}
+
+.toast .link-button {
+  flex: none;
 }
 
 .toast > svg {

@@ -13,11 +13,19 @@ import type {
   SessionState,
   TextFile,
   Transfer,
+  Update,
 } from './types'
 
 /** Request/response calls from the renderer to the main process. */
 export interface IpcCalls {
   'app:info': () => { platform: string; version: string; canStoreSecrets: boolean }
+  /** Asks GitHub for a newer version. */
+  'update:find': () => Update | null
+  /** Downloads and checks the new version. */
+  'update:prepare': () => void
+  'update:cancel': () => void
+  /** Quits, installs the new version and starts it. Asks before if there are unsaved changes. */
+  'update:install': () => void
   /** The shells to choose from. Only Windows has more than the default one. */
   'app:shells': () => string[]
   'app:pickKeyFile': () => string | null
@@ -82,6 +90,7 @@ export interface IpcEvents {
   'session:info': (id: string, info: ServerInfo) => void
   'forwards:update': (profileId: string, forwards: ForwardView[]) => void
   'transfer:update': (transfer: Transfer) => void
+  'update:progress': (percent: number) => void
   'prompt:request': (request: PromptRequest) => void
   'prompt:cancel': (promptId: string) => void
 }

@@ -7,12 +7,22 @@ import { call } from '../lib/api'
 import { report } from '../lib/files'
 import { type Language, useT } from '../lib/i18n'
 import { parseSkin } from '../lib/skins'
-import { type Dialog, type Settings, set, toast, updateSettings, useStore } from '../lib/store'
+import {
+  type Dialog,
+  FONT_SIZES,
+  type Settings,
+  set,
+  setFontSize,
+  toast,
+  updateSettings,
+  useStore,
+} from '../lib/store'
 import { skinFromCurrent, useDark, useSkin } from '../lib/theme'
 import { ForwardsDialog } from './ForwardsDialog'
 import { ImportDialog } from './ImportDialog'
 import { Modal } from './Modal'
 import { SkinDialog } from './SkinDialog'
+import { UpdateStatus } from './UpdateStatus'
 
 const close = () => set({ dialog: undefined })
 
@@ -130,6 +140,7 @@ function SettingsDialog() {
   const t = useT()
   const settings = useStore((s) => s.settings)
   const version = useStore((s) => s.version)
+  const update = useStore((s) => s.update)
   const shells = useStore((s) => s.shells)
   const dark = useDark()
   const skin = useSkin()
@@ -235,10 +246,9 @@ function SettingsDialog() {
         </span>
         <input
           type="range"
-          min={9}
-          max={24}
+          {...FONT_SIZES}
           value={settings.fontSize}
-          onChange={(event) => updateSettings({ fontSize: Number(event.target.value) })}
+          onChange={(event) => setFontSize(Number(event.target.value))}
         />
       </label>
       {shells.length > 0 && (
@@ -264,6 +274,19 @@ function SettingsDialog() {
         />
         {t('restoreTabs')}
       </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={settings.checkUpdates}
+          onChange={(event) => updateSettings({ checkUpdates: event.target.checked })}
+        />
+        {t('checkUpdates')}
+      </label>
+      {update && (
+        <div className="update-status">
+          <UpdateStatus />
+        </div>
+      )}
     </Modal>
   )
 }

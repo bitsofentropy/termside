@@ -14,6 +14,7 @@ else if (process.env.TERMSIDE_DATA_DIR) app.setPath('userData', process.env.TERM
 
 function createWindow(): void {
   let dirtyCount = 0
+  let quitting = false
   const window = new BrowserWindow({
     width: 1360,
     height: 860,
@@ -33,18 +34,8 @@ function createWindow(): void {
     },
   })
 
-  const ipc = registerIpc({
-    window,
-    dataDir: app.getPath('userData'),
-    dragDir,
-    setDirtyCount: (count) => {
-      dirtyCount = count
-    },
-  })
-
-  window.once('ready-to-show', () => window.show())
-  window.on('close', (event) => {
-    if (dirtyCount === 0) return
+  const confirmQuit = () => {
+    if (dirtyCount === 0) return true
     const choice = dialog.showMessageBoxSync(window, {
       type: 'warning',
       message: app.getLocale().startsWith('de')
@@ -54,7 +45,26 @@ function createWindow(): void {
       defaultId: 0,
       cancelId: 0,
     })
-    if (choice === 0) event.preventDefault()
+    return choice === 1
+  }
+
+  const ipc = registerIpc({
+    window,
+    dataDir: app.getPath('userData'),
+    dragDir,
+    setDirtyCount: (count) => {
+      dirtyCount = count
+    },
+    confirmQuit,
+    quit: () => {
+      quitting = true
+      app.quit()
+    },
+  })
+
+  window.once('ready-to-show', () => window.show())
+  window.on('close', (event) => {
+    if (!quitting && !confirmQuit()) event.preventDefault()
   })
   window.on('closed', () => ipc.closeAll())
 

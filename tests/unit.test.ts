@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
@@ -7,6 +8,14 @@ import { NetworkRate, ProbeParser, parseCounters } from '../src/main/ssh/probe'
 import { shellQuote } from '../src/main/ssh/remote-fs'
 import { safeLocalName } from '../src/main/ssh/transfers'
 import { ProfileStore } from '../src/main/store'
+import {
+  downloadFile,
+  findRelease,
+  isNewer,
+  LATEST_RELEASE,
+  replaceFolder,
+  Updater,
+} from '../src/main/updates'
 import { cdCommand, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
 import {
   ANSI_COLORS,
@@ -176,4 +185,110 @@ test('derives the colors of a skin', () => {
   expect(skinVariables({ ...skin, colors: { ...colors, accent: '#ffe000' } })['--accent-text']).toBe(
     '#000000',
   )
+})
+
+describe('updates', () => {
+  test('compares versions by number', () => {
+    expect(isNewer('v0.10.0', '0.9.9')).toBe(true)
+    expect(isNewer('v1.0.0', '0.9.9')).toBe(true)
+    expect(isNewer('v0.1.0', '0.1.0')).toBe(false)
+    expect(isNewer('v0.9.9', '1.0.0')).toBe(false)
+    expect(isNewer('nightly', '0.1.0')).toBe(false)
+  })
+
+  test('finds newer releases and ignores unexpected answers', async () => {
+    const find = (body: unknown, status = 200) =>
+      findRelease(
+        '0.1.0',
+        LATEST_RELEASE,
+        async () => Response.json(body, { status }),
+        (v) => `app-${v}.zip`,
+      )
+    expect(await find({ tag_name: 'v0.2.0', html_url: 'https://evil.example' })).toEqual({
+      version: '0.2.0',
+      page: 'https://github.com/bitsofentropy/termside/releases/tag/v0.2.0',
+    })
+    expect(await find({ tag_name: 'v0.1.0' })).toBeNull()
+    expect(await find({ tag_name: 'v0.2.0/../../other' })).toBeNull()
+    expect(await find({})).toBeNull()
+    await expect(find({}, 403)).rejects.toThrow('403')
+
+    const digest = `sha256:${'a'.repeat(64)}`
+    const asset = { name: 'app-0.2.0.zip', size: 5, digest, browser_download_url: 'https://evil.example' }
+    expect((await find({ tag_name: 'v0.2.0', assets: [asset] }))?.file).toEqual({
+      url: 'https://github.com/bitsofentropy/termside/releases/download/v0.2.0/app-0.2.0.zip',
+      size: 5,
+      sha256: 'a'.repeat(64),
+    })
+    // Nothing is installed that cannot be checked.
+    const unchecked = { tag_name: 'v0.2.0', assets: [{ ...asset, digest: null }] }
+    expect((await find(unchecked))?.file).toBeUndefined()
+  })
+
+  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+
+  test('only accepts downloads with the right checksum', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'termside-')), 'file')
+    const progress = vi.fn()
+    const download = (expected: string) =>
+      downloadFile(
+        { url: 'https://example.org', size: 5, sha256: sha256(expected) },
+        path,
+        async () => new Response('hello'),
+        new AbortController().signal,
+        progress,
+      )
+    await download('hello')
+    expect(readFileSync(path, 'utf8')).toBe('hello')
+    expect(progress).toHaveBeenLastCalledWith(100)
+    await expect(download('other')).rejects.toThrow('checksum')
+  })
+
+  test('prepares, cancels and installs', async () => {
+    const directory = join(mkdtempSync(join(tmpdir(), 'termside-')), 'update')
+    const apply = vi.fn(async () => {})
+    let stuck = true
+    const updater = new Updater({
+      version: '0.1.0',
+      url: 'https://example.org/latest',
+      directory,
+      onProgress: vi.fn(),
+      installation: { fileName: () => 'app.zip', prepare: async () => ({ apply, discard: vi.fn() }) },
+      request: async (url, { signal }) => {
+        if (url.endsWith('/latest')) {
+          const asset = { name: 'app.zip', size: 5, digest: `sha256:${sha256('hello')}` }
+          return Response.json({ tag_name: 'v0.2.0', assets: [asset] })
+        }
+        if (!stuck) return new Response('hello')
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        })
+      },
+    })
+    await expect(updater.prepare()).rejects.toThrow('nothing to install')
+    expect(await updater.find()).toMatchObject({ version: '0.2.0', canInstall: true })
+    const cancelled = expect(updater.prepare()).rejects.toMatchObject({ code: 'ECANCELLED' })
+    setTimeout(() => updater.cancel(), 20)
+    await cancelled
+    expect(existsSync(directory)).toBe(false)
+    await expect(updater.install()).rejects.toThrow('nothing to install')
+    stuck = false
+    await updater.prepare()
+    await updater.install()
+    expect(apply).toHaveBeenCalledOnce()
+  })
+
+  test('keeps the old app if it cannot be replaced', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'termside-'))
+    const [app, next, old] = ['app', 'next', 'old'].map((name) => join(dir, name)) as [string, string, string]
+    mkdirSync(app)
+    writeFileSync(join(app, 'version'), '1')
+    expect(() => replaceFolder(app, next, old)).toThrow('ENOENT')
+    expect(readFileSync(join(app, 'version'), 'utf8')).toBe('1')
+    mkdirSync(next)
+    writeFileSync(join(next, 'version'), '2')
+    replaceFolder(app, next, old)
+    expect(readFileSync(join(app, 'version'), 'utf8')).toBe('2')
+    expect(existsSync(old)).toBe(true)
+  })
 })

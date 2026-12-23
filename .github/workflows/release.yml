@@ -67,6 +67,12 @@ jobs:
           else
             npm run test:smoke
           fi
+      - name: Update an installed app
+        if: runner.os != 'Linux'
+        shell: bash
+        env:
+          SHOTS: ${{ github.workspace }}/shots
+        run: npm run test:update
       - if: runner.os == 'macOS'
         run: codesign --verify --deep --strict dist/mac-arm64/Termside.app dist/mac/Termside.app
       - if: always()

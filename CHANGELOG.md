@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Termside asks GitHub at startup for a newer version. On Windows and macOS it can install it, on Linux
+  it links to the download. The question can be turned off in the settings.
+- Ctrl (⌘ on macOS) with plus and minus changes the text size in terminals and the editor
+
 ## 0.1.0
 
 The first release.

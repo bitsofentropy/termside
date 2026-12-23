@@ -1,7 +1,7 @@
 import type { DockviewApi } from 'dockview-react'
 import { COLORS } from '../../../shared/colors'
 import { hasLocalFiles, type Profile, wslDistro } from '../../../shared/types'
-import { call, on, send } from './api'
+import { ApiError, call, on, send } from './api'
 import { dropTree, getTree, navigate, navigateTo, refresh, report } from './files'
 import { basename, cdCommand, parseTarget } from './format'
 import { t } from './i18n'
@@ -251,6 +251,35 @@ export function setCwd(sessionId: string, path: string): void {
   if (getTree(sessionId).follow) void navigate(sessionId, path)
 }
 
+const patchUpdate = (patch: Partial<NonNullable<ReturnType<typeof get>['update']>>) =>
+  set((s) => (s.update ? { update: { ...s.update, ...patch } } : {}))
+
+/** If the app cannot do it, the user still gets the link to download it. */
+function updateFailed(error: unknown): void {
+  patchUpdate({ state: undefined, canInstall: false })
+  toast(t('updateFailed', error instanceof Error ? error.message : String(error)), 'error')
+}
+
+export async function loadUpdate(): Promise<void> {
+  patchUpdate({ state: 'loading', percent: 0 })
+  try {
+    await call('update:prepare')
+    patchUpdate({ state: 'ready' })
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'ECANCELLED') patchUpdate({ state: undefined })
+    else updateFailed(error)
+  }
+}
+
+export const installUpdate = () => call('update:install').catch(updateFailed)
+
+async function checkForUpdate(): Promise<void> {
+  if (!get().settings.checkUpdates) return
+  // Being offline is no reason to bother anyone.
+  const update = await call('update:find').catch(() => null)
+  if (update) set({ update })
+}
+
 /** Connects the messages of the main process with the store. */
 async function init(): Promise<void> {
   on('session:state', (id, state) => {
@@ -280,12 +309,14 @@ async function init(): Promise<void> {
     }))
     if (transfer.state === 'done' && transfer.remoteDir) void refresh(transfer.sessionId)
   })
+  on('update:progress', (percent) => patchUpdate({ percent }))
   on('prompt:request', (request) => set((s) => ({ prompts: [...s.prompts, request] })))
   on('prompt:cancel', (id) => set((s) => ({ prompts: s.prompts.filter((p) => p.id !== id) })))
 
   try {
     const [info, profiles] = await Promise.all([call('app:info'), call('profiles:list')])
     set({ ...info, profiles })
+    void checkForUpdate()
     if (info.platform === 'win32') await loadShells()
   } catch (error) {
     toast(String(error), 'error')
