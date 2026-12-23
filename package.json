@@ -2,7 +2,7 @@
   "name": "termside",
   "productName": "Termside",
   "desktopName": "termside.desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A modern, open-source, cross-platform SSH workspace: terminals, files, editor and server stats side by side.",
   "license": "MIT",
   "author": "Termside contributors",
