@@ -81,10 +81,12 @@ test('runs a shell and reports the computer', async () => {
   expect(stats.memUsed).toBeGreaterThan(0)
   expect(stats.memUsed).toBeLessThan(stats.memTotal)
   expect(stats.diskUsed).toBeLessThanOrEqual(stats.diskTotal)
+  // On Windows it comes from another PowerShell, which has to start first.
+  await vi.waitFor(() => expect(seen.stats.at(-1)?.network?.received).toBeGreaterThanOrEqual(0), 30_000)
   session.write('exit\r')
   await until(() => seen.states.at(-1)?.status === 'closed')
   expect(seen.states.at(-1)?.error).toBeUndefined()
-}, 50_000)
+}, 80_000)
 
 test.skipIf(isWindows)('follows the shell and passes on the size', async () => {
   const { session, seen } = await start()

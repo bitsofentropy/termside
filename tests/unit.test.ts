@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { ProbeParser } from '../src/main/ssh/probe'
+import { parseNetstat } from '../src/main/local/local-network'
+import { NetworkRate, ProbeParser, parseCounters } from '../src/main/ssh/probe'
 import { shellQuote } from '../src/main/ssh/remote-fs'
 import { safeLocalName } from '../src/main/ssh/transfers'
 import { ProfileStore } from '../src/main/store'
@@ -14,6 +15,7 @@ import {
   contrast,
   exportSkin,
   isDark,
+  isDarkColor,
   mix,
   parseSkin,
   type Skin,
@@ -50,6 +52,35 @@ describe('probe parser', () => {
     parser.push('C /var/log\nC /gone (deleted)\nC \n')
     expect(cwd.mock.calls).toEqual([['/var/log']])
   })
+})
+
+test('computes the network speed of each adapter', () => {
+  const rate = new NetworkRate()
+  const read = (...lines: string[]) => parseCounters(['MemTotal:  1000 kB', ...lines])
+  expect(rate.next(read('N eth0 1000 500', 'N eth1 9000 9000'), 10)).toBeUndefined()
+  // One was reset, and a new one must not count with everything that it ever transferred.
+  expect(rate.next(read('N eth0 5000 1500', 'N eth1 10 10', 'N eth2 7000 7000'), 12)).toEqual({
+    received: 2000,
+    sent: 500,
+  })
+  expect(rate.next(read(), 14)).toBeUndefined()
+  // Inside of containers, the lines come from /proc/net/dev.
+  expect([...read('  eth0: 26322     953    0    0    0     0  0  0  12675  925 0 0 0 0 0 0')]).toEqual([
+    ['eth0', [26322, 12675]],
+  ])
+})
+
+test('reads the network counters of macOS', () => {
+  const output = `Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll
+lo0        16384 <Link#1>                          1190     0     170000     1190     0     170000     0
+en0        1500  <Link#6>    a4:83:e7:00:00:01  2000000     0 2900000000   900000     0  120000000     0
+en0        1500  192.168.1     192.168.1.20     2000000     - 2900000000   900000     -  120000000     -
+en5        1500  <Link#9>                             1     0        100        2     0        200     0
+utun0      1380  <Link#15>                            0     0          0       10     0        900     0`
+  expect([...parseNetstat(output)]).toEqual([
+    ['en0', [2900000000, 120000000]],
+    ['en5', [100, 200]],
+  ])
 })
 
 test('shellQuote handles quotes', () => {
@@ -140,6 +171,7 @@ test('derives the colors of a skin', () => {
   expect(parseSkin(exportSkin(bad))).toBeUndefined()
   expect(skinVariables(skin)['--mono']).toMatch(/^"My Font", /)
   expect(skinVariables(skin)).not.toHaveProperty('--font')
+  expect(isDarkColor('#171717')).toBe(true)
   expect(skinVariables(skin)['--accent-text']).toBe('#ffffff')
   expect(skinVariables({ ...skin, colors: { ...colors, accent: '#ffe000' } })['--accent-text']).toBe(
     '#000000',

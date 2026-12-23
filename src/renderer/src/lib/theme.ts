@@ -1,7 +1,7 @@
 import type { ITheme } from '@xterm/xterm'
 import { useEffect, useMemo, useState } from 'react'
 import { call } from './api'
-import { ANSI_COLORS, isDark, type Skin, skinTerminal, skinVariables } from './skins'
+import { ANSI_COLORS, isDark, isDarkColor, type Skin, skinTerminal, skinVariables } from './skins'
 import { useStore } from './store'
 
 const MONO = "'JetBrains Mono Variable', 'Cascadia Mono', Menlo, Consolas, monospace"
@@ -22,6 +22,13 @@ export function useDark(): boolean {
   }, [])
   if (skin) return isDark(skin)
   return theme === 'dark' || theme === 'light' ? theme === 'dark' : system
+}
+
+/** The background of the terminal, which is also that of the editor. */
+export function useDarkTerminal(): boolean {
+  const dark = useDark()
+  const skin = useSkin()
+  return skin ? isDarkColor(skin.colors.terminalBackground) : dark
 }
 
 /** Applies the theme to the document and to the native window controls. */
@@ -94,10 +101,10 @@ export function skinFromCurrent(name: string, dark: boolean, current?: Skin): Sk
 
 export const terminalThemes: Record<'dark' | 'light', ITheme> = {
   dark: {
-    background: '#12151d',
-    foreground: '#d7dce8',
+    background: '#171717',
+    foreground: '#f5f5f5',
     cursor: '#5b8cff',
-    cursorAccent: '#12151d',
+    cursorAccent: '#171717',
     selectionBackground: '#5b8cff55',
     black: '#2a3040',
     red: '#f2708a',

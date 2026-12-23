@@ -5,6 +5,7 @@ import * as os from 'node:os'
 import { promisify } from 'node:util'
 import type { ServerInfo, ServerStats } from '../../shared/types'
 import { cpuPercent } from '../ssh/probe'
+import { LocalNetwork } from './local-network'
 
 const run = promisify(execFile)
 
@@ -43,6 +44,7 @@ async function usedMemory(): Promise<number> {
 
 export class LocalStats {
   private last?: { busy: number; total: number }
+  private readonly network = new LocalNetwork()
 
   async sample(): Promise<ServerStats> {
     const cpus = os.cpus()
@@ -69,6 +71,7 @@ export class LocalStats {
       diskUsed,
       load: [l1, l5, l15],
       uptime: os.uptime(),
+      network: await this.network.sample(),
     }
   }
 }

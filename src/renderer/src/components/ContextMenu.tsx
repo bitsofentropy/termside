@@ -50,7 +50,7 @@ export function ContextMenu() {
           <button
             type="button"
             role="menuitem"
-            key={item.label}
+            key={i}
             className={item.danger ? 'danger' : ''}
             disabled={item.disabled}
             onClick={() => {

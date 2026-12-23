@@ -108,8 +108,14 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
   const run = (work: Promise<unknown>, ...changed: string[]) =>
     void work.then(() => Promise.all(changed.map((path) => reload(id, path)))).catch(report)
 
+  /** Whoever goes to a folder by hand wants to stay there, whatever happens in the terminal. */
+  const goTo = (path: string, typed = false) => {
+    patchTree(id, { follow: false })
+    void (typed ? navigateTo : navigate)(id, path)
+  }
+
   const open = (entry: FileEntry) => {
-    if (entry.kind === 'dir') void navigate(id, entry.path)
+    if (entry.kind === 'dir') goTo(entry.path)
     else openEditor(id, entry.path)
   }
 
@@ -266,7 +272,7 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
       ArrowRight: () => row?.entry.kind === 'dir' && !row.expanded && void toggleFolder(id, row.entry.path),
       ArrowLeft: () => row?.expanded && void toggleFolder(id, row.entry.path),
       Enter: () => row && open(row.entry),
-      Backspace: () => root && void navigate(id, dirname(root)),
+      Backspace: () => root && goTo(dirname(root)),
       F2: () => row && void rename(row.entry),
       F5: () => void refresh(id),
       Delete: () => selected.length > 0 && void remove(selected),
@@ -356,16 +362,11 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
           className="icon-button small"
           title={t('up')}
           disabled={!root || root === '/'}
-          onClick={() => root && navigate(id, dirname(root))}
+          onClick={() => root && goTo(dirname(root))}
         >
           <CornerLeftUp size={14} />
         </button>
-        <button
-          type="button"
-          className="icon-button small"
-          title={t('home')}
-          onClick={() => navigateTo(id, '~')}
-        >
+        <button type="button" className="icon-button small" title={t('home')} onClick={() => goTo('~', true)}>
           <House size={14} />
         </button>
         <button
@@ -420,7 +421,7 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
         className="path-form"
         onSubmit={(event) => {
           event.preventDefault()
-          if (editingPath) void navigateTo(id, editingPath)
+          if (editingPath && editingPath !== root) goTo(editingPath, true)
           setEditingPath(undefined)
           list.current?.focus()
         }}

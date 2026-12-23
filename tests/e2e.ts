@@ -129,7 +129,8 @@ try {
   await page.locator('.sparkline').waitFor()
   await page.locator('.meter', { hasText: 'RAM' }).waitFor()
   assert.match((await page.locator('.meter', { hasText: 'CPU' }).textContent()) ?? '', /CPU\d+ %/)
-  step('CPU and RAM are shown')
+  assert.match((await page.locator('.network').textContent()) ?? '', /^[\d.]+ \w+\/s[\d.]+ \w+\/s$/)
+  step('CPU, RAM and network are shown')
 
   // Edit a file
   await row('app.yaml').dblclick()
@@ -328,6 +329,8 @@ try {
   await page.locator('.tab').first().locator('.tab-close').click()
   await eventually(async () => (await page.locator('.tab').count()) === before.length - 1, 'closed terminal')
   await page.locator('.tab', { hasText: 'app.yaml' }).click()
+  // The tab bar needs a moment, and quitting within it is faster than any user.
+  await page.locator('.dv-active-tab', { hasText: 'app.yaml' }).waitFor()
   // The last change must not get lost if the window is too busy to save while the app quits.
   await page.evaluate(() => {
     setTimeout(() => {
@@ -351,6 +354,50 @@ try {
   assert.equal(await page.locator('.tab').count(), 0)
   step('starts empty if tabs are not restored')
 
+  // Another connection in a new tab
+  await page.locator('.connection', { hasText: 'web-01' }).dblclick()
+  await page.locator('.tab .dot.connected').waitFor()
+  await page.getByTitle(/^Neuer Tab/).click({ button: 'right' })
+  await shot(page, 'new-tab-menu')
+  await page.getByRole('menuitem', { name: 'Lokales Terminal' }).click()
+  await eventually(async () => (await dots('connected')) === 2, 'local terminal next to a server')
+  await page.locator('.tab.active, .dv-active-tab', { hasText: 'Lokales Terminal' }).first().waitFor()
+  await page.getByTitle(/^Neuer Tab/).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'web-01' }).click()
+  await eventually(async () => (await dots('connected')) === 3, 'server next to a local terminal')
+  step('opens another connection from the menu of the button for tabs')
+
+  // The file tree stays where the user went
+  const follow = page.getByTitle('Dem Terminal folgen')
+  assert.equal(await follow.getAttribute('aria-pressed'), 'true')
+  await page.locator('.terminal-host').last().click()
+  await page.keyboard.type(`cd ${work}\n`)
+  await eventually(async () => (await path()) === work, 'the tree follows cd again')
+  await row('project').locator('.chevron').click()
+  await row('archive').waitFor()
+  assert.equal(await follow.getAttribute('aria-pressed'), 'true', 'expanding keeps following')
+  await row('archive').dblclick()
+  await eventually(async () => (await path()) === `${work}/project/archive`, 'opened folder')
+  assert.equal(await follow.getAttribute('aria-pressed'), 'false')
+  await page.locator('.terminal-host').last().click()
+  await page.keyboard.type('cd /usr\n')
+  await new Promise((r) => setTimeout(r, 1500))
+  assert.equal(await path(), `${work}/project/archive`)
+  await follow.click()
+  await eventually(async () => (await path()) === '/usr', 'follows after a click')
+  await page.setViewportSize({ width: 760, height: 480 })
+  await shot(page, 'small')
+  const transfers = await page.getByTitle('Übertragungen').boundingBox()
+  assert.ok(transfers && transfers.x + transfers.width <= 760, 'the status bar fits into a small window')
+  await page.setViewportSize({ width: 1280, height: 860 })
+  step('stops following the terminal when a folder is opened')
+  while ((await page.locator('.tab').count()) > 0) {
+    const count = await page.locator('.tab').count()
+    await page.locator('.tab').first().hover()
+    await page.locator('.tab').first().locator('.tab-close').click()
+    await eventually(async () => (await page.locator('.tab').count()) < count, 'closed tab')
+  }
+
   // Local terminal
   await page.locator('.welcome').getByRole('button', { name: 'Lokales Terminal' }).click()
   await page.locator('.tab .dot.connected').waitFor()
@@ -360,6 +407,9 @@ try {
   await page.keyboard.press('Enter')
   await row('made-locally').dblclick()
   await page.locator('.cm-content', { hasText: 'local' }).waitFor()
+  const editorBackground = () =>
+    page.locator('.cm-editor').evaluate((element) => getComputedStyle(element).backgroundColor)
+  assert.equal(await editorBackground(), 'rgb(255, 255, 255)')
   await page.keyboard.press('Control+End')
   await page.keyboard.type('edited')
   await page.keyboard.press('Control+s')
@@ -403,6 +453,7 @@ try {
   }
   await settings.getByLabel('Hintergrund').last().fill('#101a12')
   await settings.getByLabel('Text').last().fill('#d8ead2')
+  assert.equal(await editorBackground(), 'rgb(16, 26, 18)', 'the editor looks like the terminal')
   await settings.getByLabel('Schriftart für Terminal und Editor').fill('Liberation Mono')
   await shot(page, 'skin')
   await settings.getByRole('button', { name: 'Speichern' }).click()

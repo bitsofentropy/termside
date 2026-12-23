@@ -19,6 +19,7 @@ import { Toasts } from './components/Toasts'
 import { Welcome } from './components/Welcome'
 import { attachDock, duplicateActive } from './lib/actions'
 import { useT } from './lib/i18n'
+import { openNewTabMenu } from './lib/shell-menu'
 import { shortcutLabel, useShortcuts } from './lib/shortcuts'
 import { useApplyTheme } from './lib/theme'
 
@@ -32,8 +33,9 @@ function GroupActions({ isGroupActive }: IDockviewHeaderActionsProps) {
       <button
         type="button"
         className="icon-button small"
-        title={`${t('newTab')} (${shortcutLabel('T')})`}
+        title={`${t('newTab')} (${shortcutLabel('T')})\n${t('newTabMenu')}`}
         onClick={() => duplicateActive()}
+        onContextMenu={(event) => void openNewTabMenu(event)}
       >
         <Plus size={15} />
       </button>

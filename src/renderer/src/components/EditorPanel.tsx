@@ -20,7 +20,7 @@ import { basename } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { useShown } from '../lib/shown'
 import { confirm, get, toast, useStore } from '../lib/store'
-import { useDark, useSkin } from '../lib/theme'
+import { useDarkTerminal, useSkin } from '../lib/theme'
 
 const legacy = (load: () => Promise<StreamParser<unknown>>) => async () => StreamLanguage.define(await load())
 
@@ -85,7 +85,7 @@ type Problem = 'conflict' | 'permission' | null
 export function EditorPanel({ api, params }: IDockviewPanelProps<EditorParams>) {
   const { sessionId, path } = params
   const t = useT()
-  const dark = useDark()
+  const dark = useDarkTerminal()
   const monoFont = useSkin()?.monoFont
   const fontSize = useStore((s) => s.settings.fontSize)
   const session = useStore((s) => s.sessions[sessionId])

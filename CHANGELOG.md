@@ -8,7 +8,7 @@ The first release.
 - On Windows: PowerShell, Command Prompt (both also as administrator) and WSL distributions
 - A file tree that follows the shell, with drag and drop in both directions
 - An editor for remote files, with syntax highlighting, conflict detection and `sudo`
-- CPU, RAM, disk and uptime of the active server in the status bar
+- CPU, RAM, disk, network and uptime of the active server in the status bar
 - Passwords, private keys, SSH agent, two-factor prompts and jump hosts
 - Local, remote and SOCKS5 port forwarding
 - Import of `~/.ssh/config`

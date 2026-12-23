@@ -21,6 +21,21 @@ const SIBLING = [
   'done',
 ].join('; ')
 
+/**
+ * Reports the counters of the network adapters. Bridges, tunnels and containers would count the same
+ * traffic again, so only those with a device are used, unless there are none, as inside of
+ * containers. In some clouds an adapter belongs to another one, which already includes its traffic.
+ */
+const NETWORK = [
+  'p=',
+  'for d in /sys/class/net/*',
+  'do [ -e $d/device ] && [ ! -e $d/master/device ] && ' +
+    'read -r r <$d/statistics/rx_bytes && read -r t <$d/statistics/tx_bytes && ' +
+    'p=1 && echo "N $d $r $t"',
+  'done',
+  '[ -n "$p" ] || grep -vE "^ *(lo:|docker|veth|br-|virbr|tun|tap|wg|ifb|dummy)" /proc/net/dev',
+].join('; ')
+
 /** Commands that write the process id of the shell into $s. */
 const script = (findShell: string) =>
   [
@@ -37,7 +52,8 @@ const script = (findShell: string) =>
       's) echo "S $n"; read -r l </proc/stat; echo "$l"; ' +
       'grep -E "^(MemTotal|MemAvailable|MemFree|Buffers|Cached|SwapTotal|SwapFree):" /proc/meminfo; ' +
       'read -r l </proc/loadavg; echo "L $l"; read -r l </proc/uptime; echo "U $l"; ' +
-      'echo "D $(df -Pk / 2>/dev/null | tail -n 1)"; echo E;; ' +
+      'echo "D $(df -Pk / 2>/dev/null | tail -n 1)"; ' +
+      `${NETWORK}; echo E;; ` +
       'esac',
     'done',
   ].join('; ')
@@ -69,11 +85,48 @@ export function cpuPercent(previous: CpuTimes, current: CpuTimes): number | unde
   return Math.min(100, Math.max(0, ((current.busy - previous.busy) / total) * 100))
 }
 
+/** Received and sent bytes of the network adapters. */
+export type Counters = Map<string, [received: number, sent: number]>
+
+export function parseCounters(lines: string[]): Counters {
+  const counters: Counters = new Map()
+  for (const line of lines) {
+    const match =
+      /^N (\S+) (\d+) (\d+)$/.exec(line) ??
+      // A line of /proc/net/dev: eight values about receiving, then those about sending
+      /^\s*([^\s:]+):\s*(\d+)(?:\s+\d+){7}\s+(\d+)/.exec(line)
+    if (match?.[1]) counters.set(match[1], [Number(match[2]), Number(match[3])])
+  }
+  return counters
+}
+
+/** Computes the speed from counters that only ever increase. */
+export class NetworkRate {
+  private last?: { counters: Counters; seconds: number }
+
+  next(counters: Counters, seconds: number): ServerStats['network'] {
+    const { last } = this
+    this.last = { counters, seconds }
+    if (!last || counters.size === 0 || seconds <= last.seconds) return undefined
+    const sum = { received: 0, sent: 0 }
+    for (const [name, [received, sent]] of counters) {
+      const before = last.counters.get(name)
+      if (!before) continue
+      // They start again when an adapter is reset.
+      sum.received += Math.max(0, received - before[0])
+      sum.sent += Math.max(0, sent - before[1])
+    }
+    const time = seconds - last.seconds
+    return { received: sum.received / time, sent: sum.sent / time }
+  }
+}
+
 /** Turns the line-based output of the probe into events. */
 export class ProbeParser {
   private rest = ''
   private block: string[] | null = null
   private lastCpu?: CpuTimes
+  private readonly network = new NetworkRate()
 
   constructor(
     private readonly on: {
@@ -122,6 +175,7 @@ export class ProbeParser {
     // df columns: filesystem, size, used, available, capacity, mount point
     const disk = find('D ').trim().split(/\s+/)
     const [l1 = 0, l5 = 0, l15 = 0] = numbers(find('L ')).slice(0, 3)
+    const uptime = numbers(find('U '))[0] || 0
     return {
       cpu,
       cores: Number(find('S ')) || 1,
@@ -133,7 +187,9 @@ export class ProbeParser {
       diskTotal: ((Number(disk[2]) || 0) + (Number(disk[3]) || 0)) * 1024,
       diskUsed: (Number(disk[2]) || 0) * 1024,
       load: [l1, l5, l15],
-      uptime: numbers(find('U '))[0] || 0,
+      uptime,
+      // The clock of the server, because answers may be delayed on their way.
+      network: this.network.next(parseCounters(lines), uptime),
     }
   }
 }

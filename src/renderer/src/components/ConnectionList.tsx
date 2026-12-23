@@ -28,7 +28,7 @@ import {
   profileLabel,
 } from '../lib/actions'
 import { useT } from '../lib/i18n'
-import { shellItems } from '../lib/shell-menu'
+import { groupProfiles, shellItems } from '../lib/shell-menu'
 import { shortcutLabel } from '../lib/shortcuts'
 import { type MenuItem, set, useStore } from '../lib/store'
 
@@ -41,14 +41,9 @@ export function ConnectionList() {
   const [query, setQuery] = useState('')
 
   const needle = query.toLowerCase()
-  const groups = Object.entries(
-    Object.groupBy(
-      profiles
-        .filter((p) => `${p.name} ${p.group} ${p.username}@${p.host}`.toLowerCase().includes(needle))
-        .toSorted((a, b) => profileLabel(a).localeCompare(profileLabel(b), undefined, { numeric: true })),
-      (p) => p.group,
-    ),
-  ).toSorted(([a], [b]) => a.localeCompare(b))
+  const groups = groupProfiles(
+    profiles.filter((p) => `${p.name} ${p.group} ${p.username}@${p.host}`.toLowerCase().includes(needle)),
+  )
 
   const openItems = (profile: Profile): MenuItem[] => [
     { label: t(profile.local ? 'open' : 'connect'), icon: <Play />, run: () => openSession(profile) },
@@ -157,7 +152,7 @@ export function ConnectionList() {
           {groups.map(([group, members]) => (
             <section key={group}>
               {group && <h2>{group}</h2>}
-              {members?.map((profile) => {
+              {members.map((profile) => {
                 const open = Object.values(sessions).filter(
                   (s) => s.profile.id === profile.id && s.status === 'connected',
                 ).length

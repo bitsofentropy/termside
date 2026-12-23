@@ -1,5 +1,7 @@
 import {
+  ArrowDown,
   ArrowDownUp,
+  ArrowUp,
   Cable,
   Check,
   Cpu,
@@ -18,6 +20,7 @@ import { formatBytes, formatUptime } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
+const rate = (bytes: number) => `${formatBytes(bytes)}/s`
 const level = (percent: number) => (percent >= 90 ? 'critical' : percent >= 75 ? 'warning' : 'normal')
 
 /** A small area chart with a fixed scale from 0 to 100 %. */
@@ -216,6 +219,17 @@ export function StatusBar() {
               value={`${Math.round(disk)} %`}
               tooltip={`/ · ${formatBytes(stats.diskUsed)} / ${formatBytes(stats.diskTotal)}`}
             />
+          )}
+          {stats.network && (
+            <div
+              className="meter network"
+              title={`${t('network')} · ${t('received')} ${rate(stats.network.received)} · ${t('sent')} ${rate(stats.network.sent)}`}
+            >
+              <ArrowDown size={13} />
+              <span className="meter-value">{rate(stats.network.received)}</span>
+              <ArrowUp size={13} />
+              <span className="meter-value">{rate(stats.network.sent)}</span>
+            </div>
           )}
           <div className="meter uptime" title={t('uptime')}>
             <Timer size={13} />

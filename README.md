@@ -25,7 +25,7 @@ platform, and nothing has to be installed on your servers.
 - **Drag and drop** – drop files and folders into the tree or a terminal to upload them, drag them
   out to download them, or drag them to another folder to move them.
 - **Port forwarding** – local, remote and SOCKS5, started automatically with the connection.
-- **Live server stats** – CPU, RAM, disk and uptime of the active server in the status bar.
+- **Live server stats** – CPU, RAM, disk, network and uptime of the active server in the status bar.
 - **Restored workspace** – tabs, splits and open files come back after a restart. Hidden tabs connect
   when you open them.
 - **Local terminals** – a shell on your own computer, with the same file tree, editor and stats.

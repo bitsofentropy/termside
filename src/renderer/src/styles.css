@@ -3,19 +3,20 @@
   --mono: "JetBrains Mono Variable", Menlo, Consolas, monospace;
   --radius: 10px;
   color-scheme: dark;
-  --bg: #0b0d13;
-  --panel: #12151d;
-  --terminal: var(--panel);
-  --raised: #1a1e29;
+  --bg: #292929;
+  --panel: #424242;
+  --raised: #292929;
+  --terminal: #171717;
+  --terminal-text: #f5f5f5;
   --hover: #ffffff0d;
   --active: #5b8cff26;
-  --border: #ffffff12;
-  --border-strong: #ffffff24;
-  --text: #e6e9f2;
-  --text-2: #9aa3b8;
-  --text-3: #78819a;
+  --border: #ffffff16;
+  --border-strong: #ffffff2b;
+  --text: #ffffff;
+  --text-2: #c3c3c3;
+  --text-3: #a8a8a8;
   --accent: #5b8cff;
-  --accent-solid: #3f6fe6;
+  --accent-solid: #5b8cff;
   --accent-text: #ffffff;
   --good: #4cc38a;
   --warning: #f0b429;
@@ -29,6 +30,8 @@
   --bg: #eceff5;
   --panel: #ffffff;
   --raised: #ffffff;
+  --terminal: #ffffff;
+  --terminal-text: #272d3b;
   --hover: #1b26440d;
   --active: #2f66e81f;
   --border: #1b264418;
@@ -982,10 +985,11 @@ button:disabled {
   background: var(--panel);
 }
 
+/* The editor looks like the terminal, whose colors may be the opposite of the rest of a skin. */
 .editor-host .cm-editor {
   height: 100%;
-  background: var(--panel);
-  color: var(--text);
+  background: var(--terminal);
+  color: var(--terminal-text);
   outline: none;
 }
 
@@ -995,14 +999,14 @@ button:disabled {
 }
 
 .editor-host .cm-gutters {
-  background: var(--panel);
-  color: var(--text-3);
+  background: var(--terminal);
+  color: color-mix(in srgb, var(--terminal-text) 55%, var(--terminal));
   border: 0;
 }
 
 .editor-host .cm-activeLine,
 .editor-host .cm-activeLineGutter {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--terminal-text) 6%, transparent);
 }
 
 .editor-host .cm-content {
@@ -1074,6 +1078,14 @@ button:disabled {
   text-align: right;
 }
 
+.network {
+  gap: 4px;
+}
+
+.network .meter-value {
+  min-width: 62px;
+}
+
 .sparkline {
   border-radius: 3px;
   background: var(--hover);
@@ -1110,6 +1122,13 @@ button:disabled {
 @media (max-width: 1000px) {
   .meter.uptime,
   .status-server .muted {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .meter-label,
+  .meter .bar {
     display: none;
   }
 }
@@ -1192,6 +1211,9 @@ button:disabled {
   position: fixed;
   z-index: 100;
   min-width: 200px;
+  max-width: 380px;
+  max-height: calc(100vh - 12px);
+  overflow-y: auto;
   padding: 5px;
   background: var(--raised);
   border: 1px solid var(--border-strong);
@@ -1202,6 +1224,7 @@ button:disabled {
 
 .menu button {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -1228,6 +1251,9 @@ button:disabled {
 
 .menu span {
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .menu kbd {
@@ -1680,4 +1706,12 @@ button:disabled {
   display: flex;
   gap: 4px;
   margin-right: auto;
+}
+
+.menu .menu-color {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 2px;
+  border-radius: 50%;
 }
