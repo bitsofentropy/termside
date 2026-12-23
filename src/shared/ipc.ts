@@ -13,11 +13,14 @@ import type {
   SessionState,
   TextFile,
   Transfer,
+  Update,
 } from './types'
 
 /** Request/response calls from the renderer to the main process. */
 export interface IpcCalls {
   'app:info': () => { platform: string; version: string; canStoreSecrets: boolean }
+  /** Asks GitHub for a newer version. */
+  'app:findUpdate': () => Update | null
   /** The shells to choose from. Only Windows has more than the default one. */
   'app:shells': () => string[]
   'app:pickKeyFile': () => string | null

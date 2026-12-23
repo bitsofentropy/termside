@@ -11,6 +11,7 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   nativeImage,
+  net,
   safeStorage,
 } from 'electron'
 import type { IpcCalls, IpcEvents, IpcResult, IpcSends } from '../shared/ipc'
@@ -30,6 +31,7 @@ import { Session, type SessionEvents } from './ssh/session'
 import { SshConfig } from './ssh/ssh-config'
 import { TransferManager } from './ssh/transfers'
 import { ProfileStore } from './store'
+import { findUpdate, LATEST_RELEASE } from './updates'
 
 type Handlers<T> = {
   [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never
@@ -185,6 +187,12 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       version: app.getVersion(),
       canStoreSecrets: canStoreSecrets(),
     }),
+    'app:findUpdate': () => {
+      // Tests use their own address, or an empty one to turn it off.
+      const url = process.env.TERMSIDE_UPDATE_URL ?? (app.isPackaged ? LATEST_RELEASE : '')
+      // Unlike the one of Node.js, this fetch uses the proxy of the system.
+      return url ? findUpdate(app.getVersion(), url, (...args) => net.fetch(...args)) : null
+    },
     'app:shells': listShells,
     'app:pickKeyFile': async () => {
       const result = await dialog.showOpenDialog(window, {

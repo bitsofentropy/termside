@@ -1324,6 +1324,10 @@ button:disabled {
   margin-right: auto;
 }
 
+.version .link-button {
+  margin-left: 8px;
+}
+
 .field {
   display: flex;
   flex-direction: column;

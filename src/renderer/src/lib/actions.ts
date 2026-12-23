@@ -251,6 +251,13 @@ export function setCwd(sessionId: string, path: string): void {
   if (getTree(sessionId).follow) void navigate(sessionId, path)
 }
 
+async function checkForUpdate(): Promise<void> {
+  if (!get().settings.checkUpdates) return
+  // Being offline is no reason to bother anyone.
+  const update = await call('app:findUpdate').catch(() => null)
+  if (update) set({ update })
+}
+
 /** Connects the messages of the main process with the store. */
 async function init(): Promise<void> {
   on('session:state', (id, state) => {
@@ -286,6 +293,7 @@ async function init(): Promise<void> {
   try {
     const [info, profiles] = await Promise.all([call('app:info'), call('profiles:list')])
     set({ ...info, profiles })
+    void checkForUpdate()
     if (info.platform === 'win32') await loadShells()
   } catch (error) {
     toast(String(error), 'error')

@@ -40,6 +40,13 @@ Host legacy
 `,
 )
 
+// Stands in for GitHub
+const releases = createServer((_request, response) =>
+  response.end(JSON.stringify({ tag_name: 'v99.0.0' })),
+).listen(0, '127.0.0.1')
+await once(releases, 'listening')
+let updateUrl = ''
+
 const launch = (flags: string[] = []) =>
   _electron.launch({
     executablePath: process.env.APP ?? (electronPath as unknown as string),
@@ -50,10 +57,12 @@ const launch = (flags: string[] = []) =>
       // Chromium's sandbox works neither as root nor on GitHub's Ubuntu runners.
       ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : []),
     ],
-    env: { ...process.env, HOME: home, TERMSIDE_DATA_DIR: join(server.dir, 'data') } as Record<
-      string,
-      string
-    >,
+    env: {
+      ...process.env,
+      HOME: home,
+      TERMSIDE_DATA_DIR: join(server.dir, 'data'),
+      TERMSIDE_UPDATE_URL: updateUrl,
+    } as Record<string, string>,
   })
 
 const step = (name: string) => console.log(`✓ ${name}`)
@@ -493,6 +502,43 @@ try {
   assert.deepEqual(problems, [], 'no errors in the console')
   step('no errors in the console')
 
+  // New versions
+  updateUrl = `http://127.0.0.1:${(releases.address() as { port: number }).port}`
+  await app.close()
+  app = await launch()
+  page = await openWindow()
+  const update = page.locator('.toast.update')
+  const updateSettings = page.locator('dialog.modal')
+  await update.getByText('Termside 99.0.0 ist verfügbar.').waitFor()
+  await shot(page, 'update')
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async (url) => {
+      Object.assign(globalThis, { opened: url })
+    }
+  })
+  await update.getByText('Herunterladen').click()
+  const opened = () => app.evaluate(() => (globalThis as { opened?: string }).opened)
+  await eventually(async () => (await opened())?.endsWith('/releases/tag/v99.0.0') ?? false, 'release page')
+  await update.getByTitle('Schließen').click()
+  await update.waitFor({ state: 'detached' })
+  await page.reload()
+  await page.getByTitle('Einstellungen').click()
+  // Still offered here, but the message does not come back.
+  await updateSettings.getByText('Termside 99.0.0 ist verfügbar.').waitFor()
+  await shot(page, 'update-settings')
+  assert.equal(await update.count(), 0)
+  await updateSettings.getByLabel('Beim Start nach neuen Versionen suchen').uncheck()
+  let asked = false
+  releases.on('request', () => {
+    asked = true
+  })
+  await page.reload()
+  await page.locator('.welcome').waitFor()
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(asked, false, 'does not ask if this is turned off')
+  step('tells about new versions')
+  updateUrl = ''
+
   // With a graphics card, xterm.js adds layers that must not cover the messages above the terminal.
   // Only this part simulates one, because that is slow.
   await app.close()
@@ -513,5 +559,6 @@ try {
   throw error
 } finally {
   await app.close()
+  releases.close()
   server.stop()
 }

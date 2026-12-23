@@ -9,6 +9,7 @@ import type {
   ServerStats,
   SessionState,
   Transfer,
+  Update,
 } from '../../../shared/types'
 import { defaultLanguage, type Language } from './i18n'
 import type { Skin } from './skins'
@@ -35,6 +36,9 @@ export interface Settings {
   sidebarOpen: boolean
   sidebarWidth: number
   restoreTabs: boolean
+  checkUpdates: boolean
+  /** The user closed the message about this version. */
+  dismissedUpdate?: string
   /** The shell of local terminals, on Windows. */
   localShell?: string
 }
@@ -73,6 +77,8 @@ export interface Toast {
 interface State {
   platform: string
   version: string
+  /** A newer version that can be downloaded. */
+  update?: Update
   canStoreSecrets: boolean
   /** The local shells to choose from. Empty if there is only the default one. */
   shells: string[]
@@ -107,6 +113,7 @@ function loadSettings(): Settings {
     sidebarOpen: true,
     sidebarWidth: 290,
     restoreTabs: true,
+    checkUpdates: true,
   }
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }

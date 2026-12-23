@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Termside asks GitHub at startup for a newer version and links to it. This can be turned off in the
+  settings.
+
 ## 0.1.0
 
 The first release.

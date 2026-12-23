@@ -38,6 +38,7 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - `src/main/local/local-network.ts` – network speed; on Windows from one PowerShell for all local terminals
 - `src/main/ipc.ts` – connects the SSH code with the renderer; prompts, drag and drop
 - `src/main/store.ts` – saved connections and encrypted secrets
+- `src/main/updates.ts` – asks GitHub at startup for a newer release. The app only links to it.
 - `src/preload` – minimal bridge, no logic
 - `src/renderer/src/lib` – state (`store.ts`, `files.ts`), actions, translations, theme
 - `src/renderer/src/components` – UI

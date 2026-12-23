@@ -130,6 +130,7 @@ function SettingsDialog() {
   const t = useT()
   const settings = useStore((s) => s.settings)
   const version = useStore((s) => s.version)
+  const update = useStore((s) => s.update)
   const shells = useStore((s) => s.shells)
   const dark = useDark()
   const skin = useSkin()
@@ -150,7 +151,14 @@ function SettingsDialog() {
       onSubmit={close}
       actions={
         <>
-          <small className="muted version">Termside {version}</small>
+          <small className="muted version">
+            Termside {version}
+            {update && (
+              <a className="link-button" href={update.url} target="_blank" rel="noreferrer">
+                {t('updateAvailable', update.version)}
+              </a>
+            )}
+          </small>
           <button type="submit" className="button primary">
             {t('close')}
           </button>
@@ -263,6 +271,14 @@ function SettingsDialog() {
           onChange={(event) => updateSettings({ restoreTabs: event.target.checked })}
         />
         {t('restoreTabs')}
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={settings.checkUpdates}
+          onChange={(event) => updateSettings({ checkUpdates: event.target.checked })}
+        />
+        {t('checkUpdates')}
       </label>
     </Modal>
   )

@@ -46,7 +46,10 @@ const { port } = server.address() as { port: number }
 const app = await _electron.launch({
   executablePath,
   args: ['--lang=en-US', ...(process.getuid?.() === 0 || process.env.CI ? ['--no-sandbox'] : [])],
-  env: { ...process.env, TERMSIDE_DATA_DIR: join(dir, 'data') } as Record<string, string>,
+  env: { ...process.env, TERMSIDE_DATA_DIR: join(dir, 'data'), TERMSIDE_UPDATE_URL: '' } as Record<
+    string,
+    string
+  >,
 })
 
 const step = (name: string) => console.log(`✓ ${name}`)

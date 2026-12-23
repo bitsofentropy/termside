@@ -32,6 +32,7 @@ platform, and nothing has to be installed on your servers.
 - **Import** – takes over the hosts of your `~/.ssh/config`, including jump hosts and port forwards.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
   two-factor prompts and jump hosts.
+- **New versions** – Termside tells you at startup when there is one to download.
 - **Dark and light theme**, and your own skins with other colors and fonts, which can be shared as files. English and German.
 
 ![Saved connections](docs/connections.png)
@@ -118,7 +119,8 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 - Passwords and passphrases are encrypted with the key storage of your system (Keychain, DPAPI,
   Secret Service). If there is none, they are not stored at all.
 - Host keys are checked on every connection. Termside warns you if one changes.
-- Termside connects to your servers and nowhere else. There is no telemetry.
+- Termside connects to your servers and nowhere else, with one exception: at startup it asks GitHub
+  for the latest version, which you can turn off in the settings. There is no telemetry.
 
 ## Roadmap
 

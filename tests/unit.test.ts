@@ -7,6 +7,7 @@ import { NetworkRate, ProbeParser, parseCounters } from '../src/main/ssh/probe'
 import { shellQuote } from '../src/main/ssh/remote-fs'
 import { safeLocalName } from '../src/main/ssh/transfers'
 import { ProfileStore } from '../src/main/store'
+import { findUpdate, isNewer } from '../src/main/updates'
 import { cdCommand, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
 import {
   ANSI_COLORS,
@@ -176,4 +177,27 @@ test('derives the colors of a skin', () => {
   expect(skinVariables({ ...skin, colors: { ...colors, accent: '#ffe000' } })['--accent-text']).toBe(
     '#000000',
   )
+})
+
+describe('updates', () => {
+  test('compares versions by number', () => {
+    expect(isNewer('v0.10.0', '0.9.9')).toBe(true)
+    expect(isNewer('v1.0.0', '0.9.9')).toBe(true)
+    expect(isNewer('v0.1.0', '0.1.0')).toBe(false)
+    expect(isNewer('v0.9.9', '1.0.0')).toBe(false)
+    expect(isNewer('nightly', '0.1.0')).toBe(false)
+  })
+
+  test('finds newer releases and ignores unexpected answers', async () => {
+    const find = (body: unknown, status = 200) =>
+      findUpdate('0.1.0', 'https://example.org', async () => Response.json(body, { status }))
+    expect(await find({ tag_name: 'v0.2.0', html_url: 'https://evil.example' })).toEqual({
+      version: '0.2.0',
+      url: 'https://github.com/bitsofentropy/termside/releases/tag/v0.2.0',
+    })
+    expect(await find({ tag_name: 'v0.1.0' })).toBeNull()
+    expect(await find({ tag_name: 'v0.2.0/../../other' })).toBeNull()
+    expect(await find({})).toBeNull()
+    await expect(find({}, 403)).rejects.toThrow('403')
+  })
 })
