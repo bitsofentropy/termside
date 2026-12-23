@@ -1,6 +1,8 @@
 import { CircleAlert, Download, Info, X } from 'lucide-react'
+import { call } from '../lib/api'
 import { useT } from '../lib/i18n'
 import { dismissToast, updateSettings, useStore } from '../lib/store'
+import { UpdateStatus } from './UpdateStatus'
 
 /** Stays until it is closed, and then does not come back for the same version. */
 function UpdateToast() {
@@ -8,18 +10,18 @@ function UpdateToast() {
   const update = useStore((s) => s.update)
   const dismissed = useStore((s) => s.settings.dismissedUpdate)
   if (!update || update.version === dismissed) return null
+  const loading = update.state === 'loading'
   return (
     <div className="toast update">
       <Download size={15} />
-      <span>{t('updateAvailable', update.version)}</span>
-      <a className="link-button" href={update.url} target="_blank" rel="noreferrer">
-        {t('downloadUpdate')}
-      </a>
+      <UpdateStatus />
       <button
         type="button"
         className="icon-button small"
-        title={t('close')}
-        onClick={() => updateSettings({ dismissedUpdate: update.version })}
+        title={t(loading ? 'cancel' : 'close')}
+        onClick={() =>
+          loading ? void call('update:cancel') : updateSettings({ dismissedUpdate: update.version })
+        }
       >
         <X size={12} />
       </button>

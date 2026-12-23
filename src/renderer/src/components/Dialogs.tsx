@@ -13,6 +13,7 @@ import { ForwardsDialog } from './ForwardsDialog'
 import { ImportDialog } from './ImportDialog'
 import { Modal } from './Modal'
 import { SkinDialog } from './SkinDialog'
+import { UpdateStatus } from './UpdateStatus'
 
 const close = () => set({ dialog: undefined })
 
@@ -151,14 +152,7 @@ function SettingsDialog() {
       onSubmit={close}
       actions={
         <>
-          <small className="muted version">
-            Termside {version}
-            {update && (
-              <a className="link-button" href={update.url} target="_blank" rel="noreferrer">
-                {t('updateAvailable', update.version)}
-              </a>
-            )}
-          </small>
+          <small className="muted version">Termside {version}</small>
           <button type="submit" className="button primary">
             {t('close')}
           </button>
@@ -280,6 +274,11 @@ function SettingsDialog() {
         />
         {t('checkUpdates')}
       </label>
+      {update && (
+        <div className="update-status">
+          <UpdateStatus />
+        </div>
+      )}
     </Modal>
   )
 }

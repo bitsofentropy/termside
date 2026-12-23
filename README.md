@@ -32,7 +32,8 @@ platform, and nothing has to be installed on your servers.
 - **Import** – takes over the hosts of your `~/.ssh/config`, including jump hosts and port forwards.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
   two-factor prompts and jump hosts.
-- **New versions** – Termside tells you at startup when there is one to download.
+- **New versions** – Termside tells you at startup when there is one. On Windows and macOS it installs it
+  with two clicks.
 - **Dark and light theme**, and your own skins with other colors and fonts, which can be shared as files. English and German.
 
 ![Saved connections](docs/connections.png)
@@ -54,6 +55,9 @@ The installers are not signed with a paid certificate, so your system warns you 
 
 - **Windows:** choose _More info_ → _Run anyway_.
 - **macOS:** open Termside once, then choose _Open Anyway_ in _System Settings → Privacy & Security_.
+
+Later versions can be installed from within the app on Windows and macOS. On Linux, with the portable
+`…-win-x64.exe`, or if your account may not replace the app, Termside links to the download.
 
 `SHA256SUMS.txt` in every release lets you check your download.
 
@@ -121,13 +125,15 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 - Host keys are checked on every connection. Termside warns you if one changes.
 - Termside connects to your servers and nowhere else, with one exception: at startup it asks GitHub
   for the latest version, which you can turn off in the settings. There is no telemetry.
+- Updates are only downloaded when you ask for them, and only installed if they match the checksum that
+  GitHub reports for the release.
 
 ## Roadmap
 
 Ideas for the next versions. Contributions are welcome!
 
 - Typing into several terminals at once
-- Signed builds and automatic updates
+- Signed builds
 
 ## Development
 

@@ -1324,8 +1324,10 @@ button:disabled {
   margin-right: auto;
 }
 
-.version .link-button {
-  margin-left: 8px;
+.update-status {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
 }
 
 .field {
@@ -1451,6 +1453,10 @@ button:disabled {
   border-radius: 10px;
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
+}
+
+.toast .link-button {
+  flex: none;
 }
 
 .toast > svg {

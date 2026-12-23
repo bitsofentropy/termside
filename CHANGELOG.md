@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Termside asks GitHub at startup for a newer version and links to it. This can be turned off in the
-  settings.
+- Termside asks GitHub at startup for a newer version. On Windows and macOS it can install it, on Linux
+  it links to the download. The question can be turned off in the settings.
 
 ## 0.1.0
 

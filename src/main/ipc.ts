@@ -31,7 +31,7 @@ import { Session, type SessionEvents } from './ssh/session'
 import { SshConfig } from './ssh/ssh-config'
 import { TransferManager } from './ssh/transfers'
 import { ProfileStore } from './store'
-import { findUpdate, LATEST_RELEASE } from './updates'
+import { findInstallation, LATEST_RELEASE, Updater } from './updates'
 
 type Handlers<T> = {
   [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never
@@ -46,9 +46,14 @@ export interface IpcContext {
   dataDir: string
   dragDir: string
   setDirtyCount(count: number): void
+  /** Asks the user if there are unsaved changes. */
+  confirmQuit(): boolean
+  /** Quits without asking. */
+  quit(): void
 }
 
-export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcContext): { closeAll(): void } {
+export function registerIpc(context: IpcContext): { closeAll(): void } {
+  const { window, dataDir, dragDir, setDirtyCount, confirmQuit, quit } = context
   const emit = <K extends keyof IpcEvents>(channel: K, ...args: Parameters<IpcEvents[K]>) => {
     if (!window.isDestroyed()) window.webContents.send('termside:event', channel, ...args)
   }
@@ -174,6 +179,19 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
     if (uploads.length) await transfers.upload(session, id, uploads, remoteDir)
   }
 
+  const updater = new Updater({
+    version: app.getVersion(),
+    // Tests use their own address, or an empty one to turn it off.
+    url: process.env.TERMSIDE_UPDATE_URL ?? (app.isPackaged ? LATEST_RELEASE : ''),
+    // Unlike the one of Node.js, this fetch uses the proxy of the system.
+    request: (...args) => net.fetch(...args),
+    installation: app.isPackaged
+      ? findInstallation(process.execPath, app.runningUnderARM64Translation ? 'arm64' : process.arch)
+      : undefined,
+    directory: join(dataDir, 'update'),
+    onProgress: (percent) => emit('update:progress', percent),
+  })
+
   const importEnv = (): ImportEnv => ({
     home: homedir(),
     username: userInfo().username,
@@ -187,11 +205,13 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
       version: app.getVersion(),
       canStoreSecrets: canStoreSecrets(),
     }),
-    'app:findUpdate': () => {
-      // Tests use their own address, or an empty one to turn it off.
-      const url = process.env.TERMSIDE_UPDATE_URL ?? (app.isPackaged ? LATEST_RELEASE : '')
-      // Unlike the one of Node.js, this fetch uses the proxy of the system.
-      return url ? findUpdate(app.getVersion(), url, (...args) => net.fetch(...args)) : null
+    'update:find': () => updater.find(),
+    'update:prepare': () => updater.prepare(),
+    'update:cancel': () => updater.cancel(),
+    'update:install': async () => {
+      if (!confirmQuit()) return
+      await updater.install()
+      quit()
     },
     'app:shells': listShells,
     'app:pickKeyFile': async () => {
@@ -345,6 +365,7 @@ export function registerIpc({ window, dataDir, dragDir, setDirtyCount }: IpcCont
 
   return {
     closeAll() {
+      updater.close()
       for (const session of [...sessions.values()]) session.close()
       ipcMain.removeHandler('termside:call')
       ipcMain.removeAllListeners('termside:send')

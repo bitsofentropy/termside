@@ -77,8 +77,8 @@ export interface Toast {
 interface State {
   platform: string
   version: string
-  /** A newer version that can be downloaded. */
-  update?: Update
+  /** A newer version, and how far its installation is. */
+  update?: Update & { state?: 'loading' | 'ready'; percent?: number }
   canStoreSecrets: boolean
   /** The local shells to choose from. Empty if there is only the default one. */
   shells: string[]

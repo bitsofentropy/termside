@@ -186,4 +186,6 @@ export interface Update {
   version: string
   /** The page to download it from. */
   url: string
+  /** Whether the app can install it by itself. */
+  canInstall: boolean
 }

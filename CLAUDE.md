@@ -15,6 +15,7 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   `xvfb-run -a`. `SHOTS=<existing folder>` saves screenshots, `APP=<path>` tests a packaged app.
 - `APP=<path> npm run test:smoke` – starts a packaged app and connects to a small built-in server.
   Runs on every platform and before each release.
+- `npm run test:update` – after `npm run pack` on Windows or macOS: installs the app and lets it update itself
 - `npm run pack` – build installers
 - Release: set the version in `package.json`, add it to `CHANGELOG.md`, push the tag `v<version>`. The
   workflow creates a draft release, which is published by hand.
@@ -38,7 +39,8 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - `src/main/local/local-network.ts` – network speed; on Windows from one PowerShell for all local terminals
 - `src/main/ipc.ts` – connects the SSH code with the renderer; prompts, drag and drop
 - `src/main/store.ts` – saved connections and encrypted secrets
-- `src/main/updates.ts` – asks GitHub at startup for a newer release. The app only links to it.
+- `src/main/updates.ts` – finds newer releases on GitHub, and installs them on Windows and macOS. The names of
+  the files in `electron-builder.yml` must stay the same, or installed apps do not find them.
 - `src/preload` – minimal bridge, no logic
 - `src/renderer/src/lib` – state (`store.ts`, `files.ts`), actions, translations, theme
 - `src/renderer/src/components` – UI
