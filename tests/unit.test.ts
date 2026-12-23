@@ -15,6 +15,7 @@ import {
   contrast,
   exportSkin,
   isDark,
+  isDarkColor,
   mix,
   parseSkin,
   type Skin,
@@ -170,6 +171,7 @@ test('derives the colors of a skin', () => {
   expect(parseSkin(exportSkin(bad))).toBeUndefined()
   expect(skinVariables(skin)['--mono']).toMatch(/^"My Font", /)
   expect(skinVariables(skin)).not.toHaveProperty('--font')
+  expect(isDarkColor('#171717')).toBe(true)
   expect(skinVariables(skin)['--accent-text']).toBe('#ffffff')
   expect(skinVariables({ ...skin, colors: { ...colors, accent: '#ffe000' } })['--accent-text']).toBe(
     '#000000',

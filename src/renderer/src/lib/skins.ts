@@ -61,9 +61,10 @@ export function contrast(a: string, b: string): number {
   return (high + 0.05) / (low + 0.05)
 }
 
+export const isDarkColor = (color: string) => contrast(color, '#ffffff') > contrast(color, '#000000')
+
 /** Decides about the parts that a skin does not define, such as the colors of errors. */
-export const isDark = ({ colors }: Skin) =>
-  contrast(colors.panel, '#ffffff') > contrast(colors.panel, '#000000')
+export const isDark = ({ colors }: Skin) => isDarkColor(colors.panel)
 
 /** Font names are typed by the user and must stay inside of their quotes. */
 export const cleanFont = (name: string) => name.replace(/["\\\n]/g, '')
@@ -105,12 +106,13 @@ export function parseSkin(text: string): Skin | undefined {
 
 /** Values for the variables in styles.css. */
 export function skinVariables({ colors, uiFont, monoFont }: Skin): Record<string, string> {
-  const { background, panel, raised, text, accent, terminalBackground } = colors
+  const { background, panel, raised, text, accent, terminalBackground, terminalText } = colors
   const variables: Record<string, string> = {
     '--bg': background,
     '--panel': panel,
     '--raised': raised,
     '--terminal': terminalBackground,
+    '--terminal-text': terminalText,
     '--text': text,
     '--text-2': mix(text, panel, 0.32),
     '--text-3': mix(text, panel, 0.46),

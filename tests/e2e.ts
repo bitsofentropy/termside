@@ -329,6 +329,8 @@ try {
   await page.locator('.tab').first().locator('.tab-close').click()
   await eventually(async () => (await page.locator('.tab').count()) === before.length - 1, 'closed terminal')
   await page.locator('.tab', { hasText: 'app.yaml' }).click()
+  // The tab bar needs a moment, and quitting within it is faster than any user.
+  await page.locator('.dv-active-tab', { hasText: 'app.yaml' }).waitFor()
   // The last change must not get lost if the window is too busy to save while the app quits.
   await page.evaluate(() => {
     setTimeout(() => {
@@ -405,6 +407,9 @@ try {
   await page.keyboard.press('Enter')
   await row('made-locally').dblclick()
   await page.locator('.cm-content', { hasText: 'local' }).waitFor()
+  const editorBackground = () =>
+    page.locator('.cm-editor').evaluate((element) => getComputedStyle(element).backgroundColor)
+  assert.equal(await editorBackground(), 'rgb(255, 255, 255)')
   await page.keyboard.press('Control+End')
   await page.keyboard.type('edited')
   await page.keyboard.press('Control+s')
@@ -448,6 +453,7 @@ try {
   }
   await settings.getByLabel('Hintergrund').last().fill('#101a12')
   await settings.getByLabel('Text').last().fill('#d8ead2')
+  assert.equal(await editorBackground(), 'rgb(16, 26, 18)', 'the editor looks like the terminal')
   await settings.getByLabel('Schriftart für Terminal und Editor').fill('Liberation Mono')
   await shot(page, 'skin')
   await settings.getByRole('button', { name: 'Speichern' }).click()
