@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
-- Termside asks GitHub at startup for a newer version. On Windows and macOS it can install it, on Linux
-  it links to the download. The question can be turned off in the settings.
+- Termside tells you at startup when there is a new version. On Windows and macOS it can install it, on
+  Linux it links to the download. You can turn this off in the settings. Version 0.1.0 cannot do this
+  yet, so please install this version by hand.
 - Ctrl (⌘ on macOS) with plus and minus changes the text size in terminals and the editor
 
 ## 0.1.0
