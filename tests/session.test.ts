@@ -103,6 +103,7 @@ describe.skipIf(!hasSshd)('against a real OpenSSH server', () => {
     expect(stats.memUsed).toBeGreaterThan(0)
     expect(stats.diskTotal).toBeGreaterThan(0)
     expect(stats.uptime).toBeGreaterThan(0)
+    expect(stats.network?.received).toBeGreaterThanOrEqual(0)
     expect(seen.info?.hostname).toBeTruthy()
     expect(seen.info?.os).toBeTruthy()
   })

@@ -1074,6 +1074,14 @@ button:disabled {
   text-align: right;
 }
 
+.network {
+  gap: 4px;
+}
+
+.network .meter-value {
+  min-width: 62px;
+}
+
 .sparkline {
   border-radius: 3px;
   background: var(--hover);
@@ -1110,6 +1118,13 @@ button:disabled {
 @media (max-width: 1000px) {
   .meter.uptime,
   .status-server .muted {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .meter-label,
+  .meter .bar {
     display: none;
   }
 }
@@ -1192,6 +1207,9 @@ button:disabled {
   position: fixed;
   z-index: 100;
   min-width: 200px;
+  max-width: 380px;
+  max-height: calc(100vh - 12px);
+  overflow-y: auto;
   padding: 5px;
   background: var(--raised);
   border: 1px solid var(--border-strong);
@@ -1202,6 +1220,7 @@ button:disabled {
 
 .menu button {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -1228,6 +1247,9 @@ button:disabled {
 
 .menu span {
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .menu kbd {
@@ -1680,4 +1702,12 @@ button:disabled {
   display: flex;
   gap: 4px;
   margin-right: auto;
+}
+
+.menu .menu-color {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 2px;
+  border-radius: 50%;
 }

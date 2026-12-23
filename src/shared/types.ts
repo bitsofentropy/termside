@@ -104,6 +104,8 @@ export interface ServerStats {
   diskUsed: number
   load: [number, number, number]
   uptime: number
+  /** Bytes per second, undefined until two samples have been taken. */
+  network?: { received: number; sent: number }
 }
 
 export interface ServerInfo {

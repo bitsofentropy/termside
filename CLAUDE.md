@@ -35,6 +35,7 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   administrator in a second process, `shell-files.ts` manages the files of WSL with commands.
   `local-files.ts` offers local files like an SFTP channel. So `remote-fs.ts` and `transfers.ts` work
   for all of them.
+- `src/main/local/local-network.ts` – network speed; on Windows from one PowerShell for all local terminals
 - `src/main/ipc.ts` – connects the SSH code with the renderer; prompts, drag and drop
 - `src/main/store.ts` – saved connections and encrypted secrets
 - `src/preload` – minimal bridge, no logic
