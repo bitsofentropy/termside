@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, readdir as readLocalDir, rename, rm, stat as statLocal } from 'node:fs/promises'
-import { basename, join, posix } from 'node:path'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readdir as readLocalDir,
+  rename,
+  rm,
+  stat as statLocal,
+  writeFile,
+} from 'node:fs/promises'
+import { basename, dirname, join, posix } from 'node:path'
 import type { Transfer } from '../../shared/types'
 import { AppError } from '../errors'
 import type { FileStats, Host, HostFiles } from '../host'
@@ -14,7 +23,7 @@ interface Job {
 }
 
 interface Plan {
-  dirs: string[]
+  dirs: { target: string; mode: number }[]
   files: Job[]
 }
 
@@ -39,7 +48,7 @@ async function planUpload(paths: string[], remoteDir: string): Promise<Plan> {
   const walk = async (source: string, target: string): Promise<void> => {
     const info = await statLocal(source)
     if (info.isDirectory()) {
-      plan.dirs.push(target)
+      plan.dirs.push({ target, mode: info.mode })
       for (const entry of await readLocalDir(source, { withFileTypes: true })) {
         const child = join(source, entry.name)
         // Links to folders could lead anywhere, even into a loop.
@@ -58,7 +67,7 @@ async function planDownload(sftp: HostFiles, paths: string[], localDir: string):
   const plan: Plan = { dirs: [], files: [] }
   const walk = async (source: string, target: string, info: FileStats): Promise<void> => {
     if (info.isDirectory()) {
-      plan.dirs.push(target)
+      plan.dirs.push({ target, mode: info.mode })
       for (const { filename, attrs } of await readdir(sftp, source)) {
         const child = posix.join(source, filename)
         const isLink = attrs.isSymbolicLink()
@@ -105,9 +114,9 @@ export class TransferManager {
 
         const plan = await planUpload(localPaths, remoteDir)
         t.start(plan)
-        for (const dir of plan.dirs) {
-          const info = await stat(t.sftp, dir).catch(() => null)
-          if (!info) await request((cb) => t.sftp.mkdir(dir, cb))
+        for (const { target } of plan.dirs) {
+          const info = await stat(t.sftp, target).catch(() => null)
+          if (!info) await request((cb) => t.sftp.mkdir(target, cb))
         }
         for (const file of plan.files) {
           const isNew = !(await stat(t.sftp, file.target).catch(() => null))
@@ -144,14 +153,21 @@ export class TransferManager {
 
       const plan = await planDownload(t.sftp, remotePaths, localDir)
       t.start(plan)
-      for (const dir of plan.dirs) await mkdir(dir, { recursive: true })
+      // Never more rights than on the server, or than this computer gives to new files.
+      const umask = process.umask()
+      const localMode = (mode: number, needed: number) => (mode & 0o777 & ~umask) | needed
+      for (const { target, mode } of plan.dirs) {
+        await mkdir(target, { recursive: true, mode: localMode(mode, 0o700) })
+      }
       for (const file of plan.files) {
-        const part = `${file.target}.part`
+        // A new file with a random name, so that no other file or link is overwritten.
+        const part = join(dirname(file.target), `.termside-${randomUUID()}.part`)
+        await writeFile(part, '', { flag: 'wx', mode: 0o600 })
         t.onAbort = () => rm(part, { force: true })
         await t.guard(request((cb) => t.sftp.fastGet(file.source, part, { step: t.step }, cb)))
+        if (process.platform !== 'win32') await chmod(part, localMode(file.mode, 0o600))
         await rename(part, file.target)
         t.onAbort = undefined
-        if (process.platform !== 'win32' && file.mode & 0o100) await chmod(file.target, file.mode & 0o777)
         t.fileDone(file)
       }
     })

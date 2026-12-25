@@ -211,7 +211,12 @@ export function changeDirectory(sessionId: string, path: string): void {
   const profile = get().sessions[sessionId]?.profile
   const windows = get().platform === 'win32' && !!profile && hasLocalFiles(profile)
   const shell = !windows ? 'posix' : profile.shell === 'cmd' ? 'cmd' : 'powershell'
-  send('session:write', sessionId, `${cdCommand(path, shell)}\r`)
+  const command = cdCommand(path, shell)
+  if (!command) {
+    toast(t('unsafePath'), 'error')
+    return
+  }
+  send('session:write', sessionId, `${command}\r`)
   dock?.getPanel(sessionId)?.api.setActive()
   terminals.get(sessionId)?.focus()
 }

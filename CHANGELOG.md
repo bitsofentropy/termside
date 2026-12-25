@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1
+
+This version fixes security problems. Please update.
+
+- Paths and folder names with control characters could run commands with "Open in terminal". They are
+  refused now.
+- Pasted text can no longer end the paste by itself and run commands without Enter
+- File names with backslashes are safe on servers that use fish as the login shell
+- Files that are dragged out are kept in a folder that other users of the computer cannot replace
+- Downloads never overwrite other files ending in `.part`, and get no more rights than on the server
+
 ## 0.2.0
 
 - Termside tells you at startup when there is a new version. On Windows and macOS it can install it, on

@@ -1,13 +1,14 @@
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { parseNetstat } from '../src/main/local/local-network'
 import { NetworkRate, ProbeParser, parseCounters } from '../src/main/ssh/probe'
-import { shellQuote } from '../src/main/ssh/remote-fs'
 import { safeLocalName } from '../src/main/ssh/transfers'
 import { ProfileStore } from '../src/main/store'
+import { createTempFolder, removeTempFolders } from '../src/main/temp'
 import {
   downloadFile,
   findRelease,
@@ -16,7 +17,7 @@ import {
   replaceFolder,
   Updater,
 } from '../src/main/updates'
-import { cdCommand, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
+import { cdCommand, cleanPaste, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
 import {
   ANSI_COLORS,
   APP_COLORS,
@@ -31,6 +32,7 @@ import {
   skinVariables,
   TERMINAL_COLORS,
 } from '../src/renderer/src/lib/skins'
+import { shellQuote } from '../src/shared/shell'
 import type { Profile, ServerStats } from '../src/shared/types'
 
 describe('probe parser', () => {
@@ -96,6 +98,26 @@ test('shellQuote handles quotes', () => {
   expect(shellQuote("it's; rm -rf $HOME")).toBe(`'it'\\''s; rm -rf $HOME'`)
 })
 
+for (const shell of ['sh', 'bash', 'zsh', 'fish', 'tcsh']) {
+  const missing = spawnSync(shell, ['-c', 'exit 0']).status !== 0
+  test.skipIf(missing || process.platform === 'win32')(`${shell} reads quoted texts literally`, () => {
+    for (const text of ["it's", 'a\\', "a\\'; echo injected; echo \\'", '$HOME `id` "x" \\\\ \\n']) {
+      expect(execFileSync(shell, ['-c', `printf %s ${shellQuote(text)}`], { encoding: 'utf8' })).toBe(text)
+    }
+  })
+}
+
+test('temporary folders are private, random and removed', () => {
+  const folders = [createTempFolder(), createTempFolder()]
+  expect(new Set(folders).size).toBe(2)
+  for (const folder of folders) {
+    expect(folder).not.toBe(join(tmpdir(), `termside-${process.pid}`))
+    if (process.platform !== 'win32') expect(statSync(folder).mode & 0o777).toBe(0o700)
+  }
+  removeTempFolders()
+  expect(folders.some((folder) => existsSync(folder))).toBe(false)
+})
+
 test('safeLocalName cannot leave the target folder', () => {
   expect(safeLocalName('..', 'linux')).toBe('_')
   expect(safeLocalName('..\\..\\evil.exe', 'win32')).toBe('.._.._evil.exe')
@@ -152,12 +174,31 @@ test('reads the directory that a shell reports', () => {
   expect(parseCwd('file:////evil/share', true)).toBeUndefined()
   expect(parseCwd('file:///%5C%5Cevil%5Cshare', true)).toBeUndefined()
   expect(parseCwd('file:///home/me', true)).toBeUndefined()
+  // Could run commands when the app types the path
+  for (const char of ['%03', '%0D', '%0A', '%1B', '%7F', '%C2%9B']) {
+    expect(parseCwd(`file://host/tmp/${char}id`, false)).toBeUndefined()
+    expect(parseCwd(`file:///C:/${char}id`, true)).toBeUndefined()
+  }
+  expect(parseCwd('file:///C:/%22%26calc%26%22', true)).toBeUndefined()
+  expect(parseDrivePath('C:\\"&calc&"')).toBeUndefined()
+  expect(parseDrivePath('C:\\\x03calc')).toBeUndefined()
+})
+
+test('pasted text cannot end the paste by itself', () => {
+  expect(cleanPaste('echo\x1b[201~; id\r\x03\x9b')).toBe('echo[201~; id\r')
+  expect(cleanPaste('a\tb\r\nc\n – ü 😀')).toBe('a\tb\r\nc\n – ü 😀')
 })
 
 test('changes the directory in every shell', () => {
   expect(cdCommand("/a b/it's", 'posix')).toBe(` cd '/a b/it'\\''s'`)
   expect(cdCommand("C:/it's [1]", 'powershell')).toBe("Set-Location -LiteralPath 'C:\\it''s [1]'")
   expect(cdCommand('D:', 'cmd')).toBe('cd /d "D:\\"')
+  for (const shell of ['posix', 'powershell', 'cmd'] as const) {
+    for (const char of ['\x03', '\r', '\n', '\x1b', '\x7f', '\x9b']) {
+      expect(cdCommand(`/tmp/${char}id`, shell)).toBeUndefined()
+    }
+  }
+  expect(cdCommand('C:/"&calc&"', 'cmd')).toBeUndefined()
   expect(parseDrivePath('C:\\')).toBe('C:')
   expect(parseDrivePath('C:\\Users\\me')).toBe('C:/Users/me')
   expect(parseDrivePath('\\\\evil\\share')).toBeUndefined()

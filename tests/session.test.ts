@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   statSync,
@@ -16,6 +17,7 @@ import { KnownHosts } from '../src/main/ssh/known-hosts'
 import * as remote from '../src/main/ssh/remote-fs'
 import { Session, type SessionDeps } from '../src/main/ssh/session'
 import { TransferManager } from '../src/main/ssh/transfers'
+import { shellQuote } from '../src/shared/shell'
 import type { Profile, ServerInfo, ServerStats, SessionState, Transfer } from '../src/shared/types'
 import { hasSshd, startSshd, type TestServer } from './sshd'
 
@@ -113,7 +115,7 @@ describe.skipIf(!hasSshd)('against a real OpenSSH server', () => {
     await until(() => seen.cwds.length)
     const dir = join(work, 'with space')
     mkdirSync(dir)
-    session.write(`cd ${remote.shellQuote(dir)}\n`)
+    session.write(`cd ${shellQuote(dir)}\n`)
     await until(() => seen.cwds.at(-1) === dir)
   })
 
@@ -263,6 +265,44 @@ describe.skipIf(!hasSshd)('against a real OpenSSH server', () => {
     // Existing targets need a confirmation, which is declined here.
     await expect(transfers.upload(session, 's', [source], up)).rejects.toMatchObject({ code: 'ECANCELLED' })
     expect(confirm).toHaveBeenCalledWith(['src'])
+  })
+
+  test('downloads overwrite no other files and give no additional rights', async () => {
+    const { session } = await connected()
+    const source = join(work, 'rights')
+    const target = join(work, 'rights-here')
+    mkdirSync(join(source, 'private'), { recursive: true })
+    mkdirSync(target)
+    chmodSync(join(source, 'private'), 0o700)
+    for (const [name, mode] of [
+      ['key', 0o600],
+      ['tool', 0o777],
+      ['locked', 0o444],
+    ] as const) {
+      writeFileSync(join(source, name), name)
+      chmodSync(join(source, name), mode)
+    }
+    const other = join(work, 'other')
+    writeFileSync(other, 'untouched')
+    writeFileSync(join(target, 'tool.part'), 'mine')
+    symlinkSync(other, join(target, 'key.part'))
+
+    const transfers = new TransferManager(
+      () => {},
+      async () => false,
+    )
+    const names = ['key', 'tool', 'locked', 'private']
+    const paths = names.map((name) => join(source, name))
+    await transfers.download(session, 's', paths, target)
+    expect(readFileSync(other, 'utf8')).toBe('untouched')
+    expect(readFileSync(join(target, 'tool.part'), 'utf8')).toBe('mine')
+    expect(readFileSync(join(target, 'key'), 'utf8')).toBe('key')
+    const mode = (name: string) => statSync(join(target, name)).mode & 0o777
+    expect(mode('key')).toBe(0o600)
+    expect(mode('tool')).toBe(0o777 & ~process.umask())
+    expect(mode('locked')).toBe((0o444 & ~process.umask()) | 0o600)
+    expect(mode('private')).toBe(0o700)
+    expect(readdirSync(target).toSorted()).toEqual([...names, 'key.part', 'tool.part'].toSorted())
   })
 
   test('cancelling an upload removes the incomplete file', async () => {

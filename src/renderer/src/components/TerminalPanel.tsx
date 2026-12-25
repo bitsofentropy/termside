@@ -19,14 +19,15 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { hasControls, shellQuote } from '../../../shared/shell'
 import { duplicateActive, setCwd, type TerminalParams, terminals } from '../lib/actions'
 import { call, on, send } from '../lib/api'
 import { isLocal, report, upload } from '../lib/files'
-import { parseCwd, parseDrivePath, shellQuote } from '../lib/format'
+import { cleanPaste, parseCwd, parseDrivePath } from '../lib/format'
 import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
-import { get, set, useStore } from '../lib/store'
+import { get, set, toast, useStore } from '../lib/store'
 import { useTerminalLook } from '../lib/theme'
 
 interface Handle {
@@ -71,7 +72,14 @@ function createTerminal(
   const copy = () => {
     if (term.hasSelection()) void call('app:clipboardWrite', term.getSelection())
   }
-  const paste = async () => term.paste(await call('app:clipboardRead'))
+  const paste = async () => term.paste(cleanPaste(await call('app:clipboardRead')))
+  // Other ways to paste, such as Shift+Insert, the menu of macOS or the middle mouse button on Linux
+  const onPaste = (event: ClipboardEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    term.paste(cleanPaste(event.clipboardData?.getData('text/plain') ?? ''))
+  }
+  host.addEventListener('paste', onPaste, { capture: true })
 
   term.attachCustomKeyEventHandler((event) => {
     if (event.type !== 'keydown') return true
@@ -182,6 +190,7 @@ function createTerminal(
     dispose() {
       observer.disconnect()
       host.removeEventListener('contextmenu', onMenu)
+      host.removeEventListener('paste', onPaste, { capture: true })
       offData()
       offState()
       terminals.delete(sessionId)
@@ -271,6 +280,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
         if (isLocal(sessionId)) {
           // As in other terminals: the paths are typed, so that they can be used in a command.
           const paths = [...event.dataTransfer.files].map((f) => window.termside.pathForFile(f))
+          if (paths.some(hasControls)) return toast(t('unsafePath'), 'error')
           const quote = get().platform === 'win32' ? (p: string) => `"${p}"` : shellQuote
           handle?.term.paste(`${paths.filter(Boolean).map(quote).join(' ')} `)
           handle?.term.focus()

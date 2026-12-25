@@ -1,15 +1,14 @@
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
-import { dragDirectory, registerIpc } from './ipc'
+import { registerIpc } from './ipc'
 import { elevatedPipe, runElevatedShell } from './local/elevated'
+import { createTempFolder, removeTempFolders } from './temp'
 
 const isMac = process.platform === 'darwin'
-const dragDir = dragDirectory()
 const pipe = elevatedPipe(process.argv)
 
 // Lets tests and portable installations use their own data folder.
-if (pipe) app.setPath('userData', join(dragDir, 'elevated'))
+if (pipe) app.setPath('userData', createTempFolder())
 else if (process.env.TERMSIDE_DATA_DIR) app.setPath('userData', process.env.TERMSIDE_DATA_DIR)
 
 function createWindow(): void {
@@ -51,7 +50,6 @@ function createWindow(): void {
   const ipc = registerIpc({
     window,
     dataDir: app.getPath('userData'),
-    dragDir,
     setDirtyCount: (count) => {
       dirtyCount = count
     },
@@ -116,5 +114,5 @@ if (pipe) {
   app.on('window-all-closed', () => {
     if (!isMac) app.quit()
   })
-  app.on('quit', () => rmSync(dragDir, { recursive: true, force: true }))
+  app.on('quit', removeTempFolders)
 }

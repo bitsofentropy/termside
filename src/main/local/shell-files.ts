@@ -2,9 +2,9 @@ import type { ChildProcess } from 'node:child_process'
 import { createReadStream, createWriteStream } from 'node:fs'
 import type { Readable, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { shellQuote as q } from '../../shared/shell'
 import { AppError } from '../errors'
 import type { FileStats, HostFiles } from '../host'
-import { shellQuote as q } from '../ssh/remote-fs'
 
 export interface Output {
   code: number

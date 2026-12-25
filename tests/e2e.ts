@@ -428,6 +428,42 @@ try {
   await eventually(async () => (await dots('connected')) === 2, 'second local terminal')
   await page.locator('.meter', { hasText: 'RAM' }).waitFor()
   await shot(page, 'local')
+
+  // Neither names nor pasted texts may run commands
+  await page.keyboard.type(`cd ${join(work, 'project')}\n`)
+  await eventually(async () => (await path()) === join(work, 'project'), 'folder of the second terminal')
+  await page.keyboard.type("printf '\\033]7;file://h/%%03touch%%20from-output%%0d\\007'; echo do''ne\n")
+  await page.locator('.xterm-rows', { hasText: 'done' }).last().waitFor()
+  assert.equal(await path(), join(work, 'project'), 'ignores a folder with control characters')
+  mkdirSync(join(work, 'project', 'x\x03touch from-name\r'))
+  await page.locator('.row', { hasText: 'touch from-name' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Im Terminal öffnen' }).click()
+  await page.getByText('Der Name enthält Steuerzeichen').waitFor()
+  await page.locator('.terminal-host:visible').last().click()
+  const pasted = `echo pasted\x1b[201~; touch ${join(work, 'project', 'from-paste')}\r`
+  await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), pasted)
+  await page.keyboard.press('Control+Shift+V')
+  await page.locator('.xterm-rows', { hasText: 'echo pasted' }).last().waitFor()
+  await page.keyboard.press('Control+C')
+  // Only at a new prompt, bash treats pasted text separately again.
+  await new Promise((r) => setTimeout(r, 1000))
+  // The other way to paste, which xterm.js handles by itself
+  await page.evaluate(
+    (text) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', text)
+      const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+      document.activeElement?.dispatchEvent(event)
+    },
+    pasted.replace('from-paste', 'from-event'),
+  )
+  await page.locator('.xterm-rows', { hasText: 'from-event' }).last().waitFor()
+  await page.keyboard.press('Control+C')
+  await new Promise((r) => setTimeout(r, 500))
+  for (const name of ['from-output', 'from-name', 'from-paste', 'from-event']) {
+    assert(!existsSync(join(work, 'project', name)), `${name} must not run`)
+  }
+  step('runs no commands from names or pasted texts')
   await page.keyboard.type('exit')
   await page.keyboard.press('Enter')
   await page.locator('.terminal-closed').waitFor()

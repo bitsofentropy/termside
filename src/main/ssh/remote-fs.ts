@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
+import { shellQuote } from '../../shared/shell'
 import type { DirListing, FileEntry, FileKind, SaveRequest, TextFile } from '../../shared/types'
 import { AppError, toAppError } from '../errors'
 import type { FileStats, Host, HostFiles } from '../host'
@@ -17,10 +18,6 @@ export function request<T = void>(run: (callback: Callback<T>) => void): Promise
 export const stat = (sftp: HostFiles, path: string) => request<FileStats>((cb) => sftp.stat(path, cb))
 export const readdir = (sftp: HostFiles, path: string) =>
   request<{ filename: string; attrs: FileStats }[]>((cb) => sftp.readdir(path, cb))
-
-export function shellQuote(text: string): string {
-  return `'${text.replace(/'/g, `'\\''`)}'`
-}
 
 function kindOf(stats: Pick<FileStats, 'isDirectory' | 'isFile'>): FileKind {
   if (stats.isDirectory()) return 'dir'
