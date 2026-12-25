@@ -301,6 +301,7 @@ describe('updates', () => {
           return Response.json({ tag_name: 'v0.2.0', assets: [asset] })
         }
         if (!stuck) return new Response('hello')
+        signal?.throwIfAborted() // like fetch, if it was cancelled before the request started
         return new Promise((_resolve, reject) => {
           signal?.addEventListener('abort', () => reject(signal.reason))
         })
