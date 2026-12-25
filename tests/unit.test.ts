@@ -139,14 +139,46 @@ describe('profile store', () => {
     new ProfileStore(dir, vault(true)).save(profile, { password: 'hunter2' })
     const store = new ProfileStore(dir, vault(true))
     expect(store.list()[0]).toMatchObject({ id: '1', hasPassword: true, hasPassphrase: false })
-    expect(store.secret('1', 'password')).toBe('hunter2')
+    expect(store.secret(profile, 'password')).toBe('hunter2')
     for (const file of ['connections.json', 'secrets.json']) {
       expect(readFileSync(join(dir, file), 'utf8')).not.toContain('hunter2')
     }
     store.save(profile, {})
-    expect(store.secret('1', 'password')).toBe('hunter2')
+    expect(store.secret(profile, 'password')).toBe('hunter2')
     store.save(profile, { password: null })
-    expect(store.secret('1', 'password')).toBeUndefined()
+    expect(store.secret(profile, 'password')).toBeUndefined()
+  })
+
+  const changes: Partial<Profile>[] = [{ host: 'evil' }, { port: 23 }, { username: 'v' }, { jumpHostId: 'j' }]
+  test.each(changes)('keeps a password with its server: %o', (change) => {
+    const store = new ProfileStore(mkdtempSync(join(tmpdir(), 'termside-store-')), vault(true))
+    const other = { ...profile, ...change }
+    store.save(profile, { password: 'hunter2', passphrase: 'key' })
+
+    // A tab that still has other data than the saved connection
+    expect(store.secret(other, 'password')).toBeUndefined()
+    store.remember(other, 'password', 'wrong')
+    expect(store.secret(profile, 'password')).toBe('hunter2')
+
+    store.save({ ...profile, name: 'renamed', color: '#fff' }, {})
+    expect(store.secret(profile, 'password')).toBe('hunter2')
+
+    store.save(other, { password: undefined }) // as sent by the dialog
+    expect(store.list()[0]).toMatchObject({ hasPassword: false, hasPassphrase: true })
+    store.save(profile, {})
+    expect(store.secret(profile, 'password')).toBeUndefined()
+
+    store.save(other, { password: 'new' })
+    expect(store.secret(other, 'password')).toBe('new')
+  })
+
+  test('forgets passwords of servers behind a deleted jump host', () => {
+    const store = new ProfileStore(mkdtempSync(join(tmpdir(), 'termside-store-')), vault(true))
+    store.save({ ...profile, id: 'jump' }, {})
+    store.save({ ...profile, jumpHostId: 'jump' }, { password: 'hunter2' })
+    store.save({ ...profile, id: '2' }, { password: 'other' })
+    store.delete('jump')
+    expect(store.list().map((p) => p.hasPassword)).toEqual([false, true])
   })
 
   test('never stores plain text without a key storage', () => {

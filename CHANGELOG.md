@@ -4,6 +4,9 @@
 
 - Questions that a server asks during the login are marked as such and always show the user and host.
   Before, a server could imitate the dialog for the passphrase of a key.
+- A saved password is only sent to the server it was saved for. If you change the host, port, user or
+  jump host of a connection, Termside removes the password and asks for it again.
+- Servers that ask for a one-time password no longer get the saved password instead
 - The file tree shows changes that happen in the second in which a folder was opened
 
 ## 0.2.1

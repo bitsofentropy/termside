@@ -18,6 +18,10 @@ export interface AuthContext {
 
 const MAX_PASSWORD_PROMPTS = 3
 
+/** Whether a question means the usual password, and not a code or a new password. */
+const asksForPassword = (question: string) =>
+  /password/i.test(question) && !/one.?time|otp|code|token|\bnew\b/i.test(question)
+
 /** Removes characters that could hide or reorder parts of a text from the server. */
 const cleanServerText = (text: string) => text.replace(/(?![\n\t])[\p{Cc}\p{Bidi_Control}]/gu, '').trim()
 
@@ -125,7 +129,7 @@ export function createAuthHandler(
           const answerAll = async (): Promise<string[]> => {
             if (questions.length === 0) return []
             const [first] = questions
-            if (questions.length === 1 && first && !first.echo && /password/i.test(first.prompt)) {
+            if (questions.length === 1 && first && !first.echo && asksForPassword(first.prompt)) {
               return [await askPassword()]
             }
             const answer = await ctx.ask({

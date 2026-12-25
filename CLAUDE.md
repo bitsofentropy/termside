@@ -55,6 +55,7 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   any login shell).
 - **Secrets never reach the renderer** and are never stored unencrypted. The renderer only learns
   whether a secret exists.
+  A saved password belongs to host, port, user and jump host (`sameAccount`), and is dropped if they change.
 - File names from the server are untrusted. Use `safeLocalName` for local paths and `shellQuote`
   for commands. Quotes are not enough for text that is typed into a terminal: refuse it if
   `hasControls` (`src/shared/shell.ts`), and use `cleanPaste` for pasted text.

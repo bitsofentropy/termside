@@ -147,16 +147,14 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
             knownHosts,
             ask: (request) => {
               // Offer to save a secret only if there is a place for it.
-              const canSave = canStoreSecrets() && !!profiles.get(profile.id)
+              const canSave = canStoreSecrets() && profiles.isCurrent(profile)
               return askFor(id)(
                 request.kind === 'fields' ? { ...request, canSave: canSave && request.canSave } : request,
               )
             },
             findProfile: (profileId) => profiles.get(profileId),
-            secret: (profileId, key) => profiles.secret(profileId, key),
-            remember: (p, key, value) => {
-              if (profiles.get(p.id)) profiles.patchSecrets(p.id, { [key]: value })
-            },
+            secret: (p, key) => profiles.secret(p, key),
+            remember: (p, key, value) => profiles.remember(p, key, value),
           },
           events,
         )

@@ -9,7 +9,7 @@ afterEach(() => {
 })
 
 /** Logs in to a server that asks one question, and returns the dialog and what the server got. */
-async function login(question: ssh2.Prompt, name = '', instructions = '') {
+async function login(question: ssh2.Prompt, name = '', instructions = '', password?: string) {
   let received: string[] = []
   const { private: key } = ssh2.utils.generateKeyPairSync('ed25519')
   const server = new ssh2.Server({ hostKeys: [key] }, (connection) => {
@@ -34,13 +34,12 @@ async function login(question: ssh2.Prompt, name = '', instructions = '') {
     server.close()
   })
   const { handler } = createAuthHandler(
-    { profile: { ...profile, auth: 'password' }, ask, secret: () => undefined, remember: () => {} },
+    { profile: { ...profile, auth: 'password' }, ask, secret: () => password, remember: () => {} },
     (error) => client.emit('error', error as Error),
   )
   const ready = once(client, 'ready')
   client.connect({ host: '127.0.0.1', port, username: 'me', authHandler: handler })
   await ready
-  expect(ask).toHaveBeenCalledOnce()
   return { dialog: ask.mock.calls[0]?.[0], received }
 }
 
@@ -69,4 +68,14 @@ test('asks for the password of the server in our own dialog', async () => {
     fields: [{ label: 'Password', secret: true }],
     canSave: true,
   })
+})
+
+test('sends the saved password only if the server asks for it', async () => {
+  const usual = await login({ prompt: "me@host's password: ", echo: false }, '', '', 'saved')
+  expect(usual).toEqual({ dialog: undefined, received: ['saved'] })
+  for (const prompt of ['One-time password (OATH) for `me: ', 'New password: ', 'Password + OTP: ']) {
+    const { dialog, received } = await login({ prompt, echo: false }, '', '', 'saved')
+    expect(dialog).toMatchObject({ serverText: '', fields: [{ label: prompt.slice(0, -2), secret: true }] })
+    expect(received).toEqual(['answer'])
+  }
 })

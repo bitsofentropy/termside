@@ -24,7 +24,7 @@ export interface SessionDeps {
   knownHosts: KnownHosts
   ask: Ask
   findProfile(id: string): Profile | undefined
-  secret(profileId: string, key: keyof ProfileSecrets): string | undefined
+  secret(profile: Profile, key: keyof ProfileSecrets): string | undefined
   remember(profile: Profile, key: keyof ProfileSecrets, value: string): void
 }
 
@@ -124,7 +124,7 @@ export class Session implements TerminalHost {
         {
           profile,
           ask,
-          secret: (key) => this.deps.secret(profile.id, key),
+          secret: (key) => this.deps.secret(profile, key),
           remember: (key, value) => this.deps.remember(profile, key, value),
         },
         fail,

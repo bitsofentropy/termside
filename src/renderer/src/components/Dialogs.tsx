@@ -1,7 +1,7 @@
 import { Pencil } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { COLORS } from '../../../shared/colors'
-import type { AuthMethod, Profile, SecretsPatch } from '../../../shared/types'
+import { type AuthMethod, type Profile, type SecretsPatch, sameAccount } from '../../../shared/types'
 import { localProfile, openSession, profileLabel, shellLabel } from '../lib/actions'
 import { call } from '../lib/api'
 import { report } from '../lib/files'
@@ -300,15 +300,17 @@ function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean })
   const patch = (value: Partial<Profile>) => setDraft((d) => ({ ...d, ...value }))
   const valid = draft.host.trim() && draft.username.trim() && draft.port >= 1 && draft.port <= 65535
 
+  const clean = {
+    ...draft,
+    name: draft.name.trim(),
+    group: draft.group.trim(),
+    host: draft.host.trim(),
+    username: draft.username.trim(),
+  }
+  const moved = !!profile.hasPassword && !sameAccount(profile, clean)
+
   const save = async (connect: boolean) => {
     if (!valid) return
-    const clean = {
-      ...draft,
-      name: draft.name.trim(),
-      group: draft.group.trim(),
-      host: draft.host.trim(),
-      username: draft.username.trim(),
-    }
     try {
       set({ profiles: await call('profiles:save', clean, secrets) })
       close()
@@ -410,7 +412,12 @@ function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean })
           onChange={(auth) => patch({ auth })}
         />
       </div>
-      {draft.auth === 'password' && secretField('password', !!profile.hasPassword)}
+      {draft.auth === 'password' && (
+        <>
+          {secretField('password', !!profile.hasPassword && !moved)}
+          {moved && !secrets.password && <small className="muted">{t('passwordDropped')}</small>}
+        </>
+      )}
       {draft.auth === 'key' && (
         <>
           <label className="field">

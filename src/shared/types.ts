@@ -32,6 +32,13 @@ export const wslDistro = (profile: Profile): string | undefined =>
 /** Whether the files of a session are those of this computer. */
 export const hasLocalFiles = (profile: Profile): boolean => !!profile.local && !wslDistro(profile)
 
+/**
+ * Whether two profiles lead to the same account, so that a password for one may be sent to the other.
+ * The way matters, too: private addresses mean other computers behind another jump host.
+ */
+export const sameAccount = (a: Profile, b: Profile): boolean =>
+  a.host === b.host && a.port === b.port && a.username === b.username && a.jumpHostId === b.jumpHostId
+
 export interface ProfileSecrets {
   password?: string
   passphrase?: string
