@@ -13,6 +13,7 @@ import { hostname } from 'node:os'
 import { join } from 'node:path'
 import electronPath from 'electron'
 import { _electron, type Page } from 'playwright-core'
+import ssh2 from 'ssh2'
 import { freePort, startSshd } from './sshd.ts'
 
 const server = await startSshd()
@@ -591,6 +592,49 @@ try {
   await new Promise((r) => setTimeout(r, 500))
   assert.equal(asked, false, 'does not ask if this is turned off')
   step('tells about new versions')
+
+  // A server that pretends to need the passphrase of a key, with a text that would fill the window
+  let answers: string[] = []
+  const fake = new ssh2.Server(
+    { hostKeys: [ssh2.utils.generateKeyPairSync('ed25519').private] },
+    (client) => {
+      client.on('error', () => {})
+      client.on('authentication', (auth) => {
+        if (auth.method !== 'keyboard-interactive') return auth.reject(['keyboard-interactive'])
+        auth.prompt(
+          [{ prompt: 'Passphrase', echo: false }],
+          '~/.ssh/id_ed25519',
+          'Text\n'.repeat(99),
+          (all) => {
+            answers = all
+            client.end()
+          },
+        )
+      })
+    },
+  )
+  fake.listen(0, '127.0.0.1')
+  await once(fake, 'listening')
+  const { port: fakePort } = fake.address() as { port: number }
+  await page.locator('.quick-connect input').fill(`tester@127.0.0.1:${fakePort}`)
+  await page.keyboard.press('Enter')
+  await page.locator('dialog.modal button.primary').click() // trusts the host key
+  const question = page.locator('dialog.modal', { has: page.locator('.from-server') })
+  await question.getByRole('heading', { name: 'tester@127.0.0.1' }).waitFor()
+  const hint = question.getByText('Deine Antwort geht an ihn.')
+  const inView = await hint.evaluate(async (element) => {
+    const entry = await new Promise<IntersectionObserverEntry>((resolve) =>
+      new IntersectionObserver(([first]) => first && resolve(first)).observe(element),
+    )
+    return entry.intersectionRatio === 1
+  })
+  assert(inView, 'the hint stays visible above a long text')
+  await shot(page, 'server-question')
+  await page.keyboard.type('answer')
+  await page.keyboard.press('Enter')
+  await eventually(() => answers[0] === 'answer', 'answer arrives at the server')
+  fake.close()
+  step('marks questions of a server')
   updateUrl = ''
 
   // With a graphics card, xterm.js adds layers that must not cover the messages above the terminal.

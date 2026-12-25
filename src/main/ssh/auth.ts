@@ -18,6 +18,9 @@ export interface AuthContext {
 
 const MAX_PASSWORD_PROMPTS = 3
 
+/** Removes characters that could hide or reorder parts of a text from the server. */
+const cleanServerText = (text: string) => text.replace(/(?![\n\t])[\p{Cc}\p{Bidi_Control}]/gu, '').trim()
+
 export function expandHome(path: string): string {
   return path.replace(/^~(?=$|[/\\])/, homedir())
 }
@@ -127,9 +130,13 @@ export function createAuthHandler(
             }
             const answer = await ctx.ask({
               kind: 'fields',
-              title: name || target,
-              text: instructions,
-              fields: questions.map((q) => ({ label: q.prompt.replace(/:\s*$/, ''), secret: !q.echo })),
+              // Never a title of the server, which could pretend to ask for something else.
+              title: target,
+              serverText: [name, instructions].map(cleanServerText).filter(Boolean).join('\n'),
+              fields: questions.map((q) => ({
+                label: cleanServerText(q.prompt).replace(/:$/, ''),
+                secret: !q.echo,
+              })),
             })
             if (!answer) throw new AppError('ECANCELLED', 'Cancelled')
             return answer.values

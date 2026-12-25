@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Questions that a server asks during the login are marked as such and always show the user and host.
+  Before, a server could imitate the dialog for the passphrase of a key.
+- The file tree shows changes that happen in the second in which a folder was opened
+
 ## 0.2.1
 
 This version fixes security problems. Please update.

@@ -174,7 +174,13 @@ export type PromptRequest = { id: string; title: string } & (
       /** Present if a different key was trusted before. */
       previous?: string
     }
-  | { kind: 'fields'; text?: string; fields: { label: string; secret: boolean }[]; canSave?: boolean }
+  | {
+      kind: 'fields'
+      fields: { label: string; secret: boolean }[]
+      canSave?: boolean
+      /** Present if the server wrote the labels and this text, so they must not look like ours. */
+      serverText?: string
+    }
   | { kind: 'overwrite'; names: string[] }
 )
 

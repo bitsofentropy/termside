@@ -138,6 +138,8 @@ const en = {
   discard: 'Discard',
   hostUnknown: 'Unknown server',
   hostUnknownText: 'You are connecting to {0} for the first time. Check that the fingerprint is right.',
+  serverAsks:
+    'This server asks the following. Your answer is sent to it, so do not enter the passphrase of a key or passwords of other servers.',
   hostChanged: 'The identity of the server has changed!',
   hostChangedText:
     'The key of {0} is not the one you trusted before. The server may have been reinstalled – or someone is intercepting the connection.',
@@ -366,6 +368,8 @@ const de: Record<MessageKey, string> = {
   discard: 'Verwerfen',
   hostUnknown: 'Unbekannter Server',
   hostUnknownText: 'Du verbindest dich zum ersten Mal mit {0}. Prüfe, ob der Fingerabdruck stimmt.',
+  serverAsks:
+    'Dieser Server fragt Folgendes. Deine Antwort geht an ihn. Gib hier also keine Passphrase eines Schlüssels und keine Passwörter anderer Server ein.',
   hostChanged: 'Die Identität des Servers hat sich geändert!',
   hostChangedText:
     'Der Schlüssel von {0} ist nicht der, dem du bisher vertraut hast. Vielleicht wurde der Server neu installiert – oder jemand fängt die Verbindung ab.',

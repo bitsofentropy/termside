@@ -1,5 +1,5 @@
 import { KeyRound, ShieldAlert, ShieldQuestion } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PromptAnswer, PromptRequest } from '../../../shared/types'
 import { send } from '../lib/api'
 import { useT } from '../lib/i18n'
@@ -18,6 +18,9 @@ function Prompt({ prompt }: { prompt: PromptRequest }) {
     prompt.kind === 'fields' ? prompt.fields.map(() => '') : [],
   )
   const [save, setSave] = useState(false)
+  const firstField = useRef<HTMLInputElement>(null)
+  // Once the dialog is open, which would otherwise focus a text that can be scrolled.
+  useEffect(() => firstField.current?.focus(), [])
 
   const answer = (value: PromptAnswer) => {
     send('prompt:answer', prompt.id, value)
@@ -89,8 +92,20 @@ function Prompt({ prompt }: { prompt: PromptRequest }) {
     )
   }
 
+  const fromServer = prompt.serverText !== undefined
   const label = (text: string) =>
-    text === 'Password' ? t('password') : text === 'Passphrase' ? t('passphrase') : text
+    fromServer ? text : text === 'Password' ? t('password') : text === 'Passphrase' ? t('passphrase') : text
+  const fields = prompt.fields.map((field, i) => (
+    <label className="field" key={i}>
+      <span>{label(field.label)}</span>
+      <input
+        type={field.secret ? 'password' : 'text'}
+        ref={i === 0 ? firstField : undefined}
+        value={values[i]}
+        onChange={(event) => setValues(values.with(i, event.target.value))}
+      />
+    </label>
+  ))
   return (
     <Modal
       title={
@@ -109,19 +124,17 @@ function Prompt({ prompt }: { prompt: PromptRequest }) {
         </>
       }
     >
-      {prompt.text && <p>{prompt.text}</p>}
-      {prompt.fields.map((field, i) => (
-        <label className="field" key={i}>
-          <span>{label(field.label)}</span>
-          <input
-            type={field.secret ? 'password' : 'text'}
-            // biome-ignore lint/a11y/noAutofocus: the dialog only exists to fill in this field
-            autoFocus={i === 0}
-            value={values[i]}
-            onChange={(event) => setValues(values.with(i, event.target.value))}
-          />
-        </label>
-      ))}
+      {fromServer ? (
+        <>
+          <p>{t('serverAsks')}</p>
+          <div className="from-server">
+            {prompt.serverText && <p className="pre">{prompt.serverText}</p>}
+            {fields}
+          </div>
+        </>
+      ) : (
+        fields
+      )}
       {prompt.canSave && (
         <label className="check">
           <input type="checkbox" checked={save} onChange={(event) => setSave(event.target.checked)} />

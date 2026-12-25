@@ -1312,6 +1312,28 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+/* Scrolls by itself, so that a long text of the server cannot move our hint out of view. */
+.from-server {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 40vh;
+  padding: 12px 14px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.from-server > * {
+  flex: none;
+}
+
+.from-server > p {
+  max-height: 20vh;
+  overflow-y: auto;
+}
+
 .modal-actions {
   display: flex;
   align-items: center;
