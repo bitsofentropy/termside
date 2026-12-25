@@ -46,7 +46,10 @@ export const report = (error: unknown) => {
   if ((error as { code?: string }).code !== 'ECANCELLED') toast(messageOf(error), 'error')
 }
 
-/** SFTP times have a resolution of one second, so check a changed folder twice. */
+/**
+ * SFTP times have a resolution of one second, so a change can leave the time as it was. Folders that
+ * were just opened or have changed are therefore read once more.
+ */
 const recheck = new Set<string>()
 const latest = new Map<string, string>()
 
@@ -56,6 +59,7 @@ export async function navigate(id: string, path: string): Promise<void> {
   try {
     const listing = await call('fs:list', id, path)
     if (latest.get(id) !== path) return // the user already moved on
+    recheck.add(`${id}:${path}`)
     const inside = (p: string) => p.startsWith(path === '/' ? '/' : `${path}/`)
     const { expanded, listings, root } = getTree(id)
     patchTree(id, {
@@ -118,6 +122,7 @@ export async function toggleFolder(id: string, path: string): Promise<void> {
   }
   try {
     const listing = await call('fs:list', id, path)
+    recheck.add(`${id}:${path}`)
     const tree = getTree(id)
     patchTree(id, { expanded: [...tree.expanded, path], listings: { ...tree.listings, [path]: listing } })
   } catch (error) {
