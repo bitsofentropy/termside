@@ -165,7 +165,8 @@ export class TransferManager {
         await writeFile(part, '', { flag: 'wx', mode: 0o600 })
         t.onAbort = () => rm(part, { force: true })
         await t.guard(request((cb) => t.sftp.fastGet(file.source, part, { step: t.step }, cb)))
-        if (process.platform !== 'win32') await chmod(part, localMode(file.mode, 0o600))
+        // Fails on some USB drives, which have no such rights. Until then, only the user can read the file.
+        if (process.platform !== 'win32') await chmod(part, localMode(file.mode, 0o600)).catch(() => {})
         await rename(part, file.target)
         t.onAbort = undefined
         t.fileDone(file)
