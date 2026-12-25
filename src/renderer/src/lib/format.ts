@@ -1,3 +1,5 @@
+import { hasControls, shellQuote } from '../../../shared/shell'
+
 export function formatBytes(bytes: number, digits = 1): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
   let value = bytes
@@ -29,21 +31,24 @@ export function formatMode(mode: number): string {
 export const dirname = (path: string) => path.replace(/\/[^/]*$/, '') || '/'
 export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) || '/'
 export const joinPath = (dir: string, name: string) => (dir === '/' ? `/${name}` : `${dir}/${name}`)
-export const shellQuote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
 
-/** Accepts paths such as "C:\Users" and returns them as the app writes them. */
+/**
+ * Accepts paths such as "C:\Users" and returns them as the app writes them. Characters that Windows
+ * does not allow in names are refused, because the path may be used in a command later.
+ */
 export const parseDrivePath = (path: string): string | undefined =>
-  /^([a-z]:(\/.+?)?)\/?$/i.exec(path.replaceAll('\\', '/'))?.[1]
+  /^([a-z]:(\/[^"<>|*?\p{Cc}]+?)?)\/?$/iu.exec(path.replaceAll('\\', '/'))?.[1]
 
 /**
  * Reads the directory that a shell reports with OSC 7, such as "file://host/home/me".
  *
  * Any program can print this. On Windows, only paths on a drive are accepted: opening "//host/share"
- * would sign in to a foreign computer.
+ * would sign in to a foreign computer. Paths with control characters are always refused.
  */
 export function parseCwd(data: string, windows: boolean): string | undefined {
   try {
     const path = decodeURIComponent(/^file:\/\/[^/]*(\/.*)$/.exec(data)?.[1] ?? '')
+    if (hasControls(path)) return undefined
     if (!windows) return path || undefined
     return parseDrivePath(path.slice(1))
   } catch {
@@ -51,8 +56,12 @@ export function parseCwd(data: string, windows: boolean): string | undefined {
   }
 }
 
-/** The command that changes the directory in the shell of a session. */
-export function cdCommand(path: string, shell: 'posix' | 'powershell' | 'cmd'): string {
+/**
+ * The command that changes the directory in the shell of a session. Returns undefined for names that
+ * cannot be typed safely. They may come from other users of a server.
+ */
+export function cdCommand(path: string, shell: 'posix' | 'powershell' | 'cmd'): string | undefined {
+  if (hasControls(path) || (shell === 'cmd' && path.includes('"'))) return undefined
   // The leading space keeps the command out of the history of most shells.
   if (shell === 'posix') return ` cd ${shellQuote(path)}`
   const native = path.replace(/^([a-z]:)$/i, '$1/').replaceAll('/', '\\')
@@ -60,6 +69,12 @@ export function cdCommand(path: string, shell: 'posix' | 'powershell' | 'cmd'): 
     ? `cd /d "${native}"`
     : `Set-Location -LiteralPath '${native.replace(/['\u2018-\u201b]/g, '$&$&')}'`
 }
+
+/**
+ * Removes control characters except tabs and line breaks from a text before it is pasted. Otherwise it
+ * could contain the sequence that ends a paste, and the shell would run the rest at once.
+ */
+export const cleanPaste = (text: string): string => text.replace(/[^\P{Cc}\t\r\n]/gu, '')
 
 /** Parses "user@host:port", "host" and "user@[::1]:port". */
 export function parseTarget(text: string): { username: string; host: string; port: number } | null {

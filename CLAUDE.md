@@ -41,6 +41,7 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - `src/main/store.ts` – saved connections and encrypted secrets
 - `src/main/updates.ts` – finds newer releases on GitHub, and installs them on Windows and macOS. The names of
   the files in `electron-builder.yml` must stay the same, or installed apps do not find them.
+- `src/main/temp.ts` – temporary folders, removed when the app quits
 - `src/preload` – minimal bridge, no logic
 - `src/renderer/src/lib` – state (`store.ts`, `files.ts`), actions, translations, theme
 - `src/renderer/src/components` – UI
@@ -55,7 +56,8 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - **Secrets never reach the renderer** and are never stored unencrypted. The renderer only learns
   whether a secret exists.
 - File names from the server are untrusted. Use `safeLocalName` for local paths and `shellQuote`
-  for commands.
+  for commands. Quotes are not enough for text that is typed into a terminal: refuse it if
+  `hasControls` (`src/shared/shell.ts`), and use `cleanPaste` for pasted text.
 - Files are saved in place on purpose, to keep owner, mode, ACLs and symlinks.
 - IPC errors are returned as values with a `code`; use `call()` in the renderer, which throws them.
 - A panel's session id connects terminals, editors, the file tree and the status bar. A connection

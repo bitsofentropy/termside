@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp } from 'node:fs/promises'
-import { homedir, tmpdir, userInfo } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { join, posix } from 'node:path'
 import {
   app,
@@ -31,6 +30,7 @@ import { Session, type SessionEvents } from './ssh/session'
 import { SshConfig } from './ssh/ssh-config'
 import { TransferManager } from './ssh/transfers'
 import { ProfileStore } from './store'
+import { createTempFolder } from './temp'
 import { findInstallation, LATEST_RELEASE, Updater } from './updates'
 
 type Handlers<T> = {
@@ -44,7 +44,6 @@ const DRAG_ICON =
 export interface IpcContext {
   window: BrowserWindow
   dataDir: string
-  dragDir: string
   setDirtyCount(count: number): void
   /** Asks the user if there are unsaved changes. */
   confirmQuit(): boolean
@@ -53,7 +52,7 @@ export interface IpcContext {
 }
 
 export function registerIpc(context: IpcContext): { closeAll(): void } {
-  const { window, dataDir, dragDir, setDirtyCount, confirmQuit, quit } = context
+  const { window, dataDir, setDirtyCount, confirmQuit, quit } = context
   const emit = <K extends keyof IpcEvents>(channel: K, ...args: Parameters<IpcEvents[K]>) => {
     if (!window.isDestroyed()) window.webContents.send('termside:event', channel, ...args)
   }
@@ -310,9 +309,7 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
         })
         return files
       }
-      await mkdir(dragDir, { recursive: true })
-      const target = await mkdtemp(join(dragDir, 'drag-'))
-      const local = await transfers.download(need(id), id, remotePaths, target)
+      const local = await transfers.download(need(id), id, remotePaths, createTempFolder())
       local.forEach((path, i) => {
         dragged.set(path, { sessionId: id, path: remotePaths[i] as string })
       })
@@ -372,5 +369,3 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
     },
   }
 }
-
-export const dragDirectory = () => join(tmpdir(), `termside-${process.pid}`)
