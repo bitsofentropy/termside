@@ -1,6 +1,6 @@
 name: Release
-# Push a tag such as v0.2.0 to build installers and attach them to a draft release, which can then be
-# checked and published on GitHub. The version in package.json and an entry in CHANGELOG.md have to
+# Push a tag such as v0.2.0 to build installers and attach them to a draft release, which then has to be
+# signed (docs/releasing.md) and published on GitHub. The version in package.json and an entry in CHANGELOG.md have to
 # exist before. Run the workflow by hand to only build and test the installers.
 on:
   push:
@@ -36,6 +36,8 @@ jobs:
           version=$(node -p "require('./package.json').version")
           test "$GITHUB_REF_NAME" = "v$version"
           grep -qx "## $version" CHANGELOG.md
+          # Without a second key, losing one would end the updates of all installed apps.
+          test "$(grep -c "^  'sk-ssh-ed25519@openssh.com " src/main/update-keys.ts)" -ge 2
       - run: npm ci
       - name: Install a small WSL distribution
         if: runner.os == 'Windows'
@@ -99,6 +101,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -106,6 +110,10 @@ jobs:
           pattern: installers-*
           path: files
           merge-multiple: true
+      # Proves which commit they were built from. It is checked before the release is signed.
+      - uses: actions/attest@v4
+        with:
+          subject-path: files/*
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}

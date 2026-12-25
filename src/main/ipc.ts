@@ -31,6 +31,7 @@ import { SshConfig } from './ssh/ssh-config'
 import { TransferManager } from './ssh/transfers'
 import { ProfileStore } from './store'
 import { createTempFolder } from './temp'
+import { UPDATE_KEYS } from './update-keys'
 import { findInstallation, LATEST_RELEASE, Updater } from './updates'
 
 type Handlers<T> = {
@@ -178,8 +179,9 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
 
   const updater = new Updater({
     version: app.getVersion(),
-    // Tests use their own address, or an empty one to turn it off.
+    // Tests use their own address and keys, or an empty address to turn it off.
     url: process.env.TERMSIDE_UPDATE_URL ?? (app.isPackaged ? LATEST_RELEASE : ''),
+    keys: process.env.TERMSIDE_UPDATE_KEYS?.split('\n') ?? UPDATE_KEYS,
     // Unlike the one of Node.js, this fetch uses the proxy of the system.
     request: (...args) => net.fetch(...args),
     installation: app.isPackaged

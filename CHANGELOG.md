@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Releases are signed with a security key that is not on GitHub. From this version on, Termside ignores
+  updates without a valid signature.
 - Questions that a server asks during the login are marked as such and always show the user and host.
   Before, a server could imitate the dialog for the passphrase of a key.
 - A saved password is only sent to the server it was saved for. If you change the host, port, user or

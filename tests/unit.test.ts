@@ -5,10 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { parseNetstat } from '../src/main/local/local-network'
+import { SIGNATURE_NAMESPACE, verifySignature } from '../src/main/signature'
 import { NetworkRate, ProbeParser, parseCounters } from '../src/main/ssh/probe'
 import { safeLocalName } from '../src/main/ssh/transfers'
 import { ProfileStore } from '../src/main/store'
 import { createTempFolder, removeTempFolders } from '../src/main/temp'
+import { UPDATE_KEYS } from '../src/main/update-keys'
 import {
   downloadFile,
   findRelease,
@@ -34,6 +36,7 @@ import {
 } from '../src/renderer/src/lib/skins'
 import { shellQuote } from '../src/shared/shell'
 import type { Profile, ServerStats } from '../src/shared/types'
+import { TestKey } from './security-key'
 
 describe('probe parser', () => {
   const block = (cpu: string) =>
@@ -269,14 +272,32 @@ describe('updates', () => {
     expect(isNewer('nightly', '0.1.0')).toBe(false)
   })
 
+  const key = new TestKey()
+  const name = 'Termside-0.2.0-mac.zip'
+  const sums = `${'a'.repeat(64)}  ${name}\n`
+  const latest = {
+    tag_name: 'v0.2.0',
+    assets: [{ name, size: 5, browser_download_url: 'https://evil.example' }],
+  }
+
+  /** Asks a simulated GitHub for updates of version 0.1.0. */
+  const find = (body: unknown, files: { sums?: string; signature?: string | null } = {}, status = 200) =>
+    findRelease(
+      '0.1.0',
+      LATEST_RELEASE,
+      async (url) => {
+        if (url === LATEST_RELEASE) return Response.json(body, { status })
+        expect(url).toMatch('https://github.com/bitsofentropy/termside/releases/download/v')
+        const text = files.sums ?? sums
+        if (url.endsWith('/SHA256SUMS.txt')) return new Response(text)
+        const { signature = key.sign(text) } = files
+        return new Response(signature, { status: signature === null ? 404 : 200 })
+      },
+      [new TestKey().line, key.line],
+      (v) => `Termside-${v}-mac.zip`,
+    )
+
   test('finds newer releases and ignores unexpected answers', async () => {
-    const find = (body: unknown, status = 200) =>
-      findRelease(
-        '0.1.0',
-        LATEST_RELEASE,
-        async () => Response.json(body, { status }),
-        (v) => `app-${v}.zip`,
-      )
     expect(await find({ tag_name: 'v0.2.0', html_url: 'https://evil.example' })).toEqual({
       version: '0.2.0',
       page: 'https://github.com/bitsofentropy/termside/releases/tag/v0.2.0',
@@ -284,18 +305,64 @@ describe('updates', () => {
     expect(await find({ tag_name: 'v0.1.0' })).toBeNull()
     expect(await find({ tag_name: 'v0.2.0/../../other' })).toBeNull()
     expect(await find({})).toBeNull()
-    await expect(find({}, 403)).rejects.toThrow('403')
-
-    const digest = `sha256:${'a'.repeat(64)}`
-    const asset = { name: 'app-0.2.0.zip', size: 5, digest, browser_download_url: 'https://evil.example' }
-    expect((await find({ tag_name: 'v0.2.0', assets: [asset] }))?.file).toEqual({
-      url: 'https://github.com/bitsofentropy/termside/releases/download/v0.2.0/app-0.2.0.zip',
+    await expect(find({}, {}, 403)).rejects.toThrow('403')
+    expect((await find(latest))?.file).toEqual({
+      url: `https://github.com/bitsofentropy/termside/releases/download/v0.2.0/${name}`,
       size: 5,
       sha256: 'a'.repeat(64),
     })
-    // Nothing is installed that cannot be checked.
-    const unchecked = { tag_name: 'v0.2.0', assets: [{ ...asset, digest: null }] }
-    expect((await find(unchecked))?.file).toBeUndefined()
+  })
+
+  test('ignores releases without a valid signature', async () => {
+    await expect(find(latest, { signature: null })).rejects.toThrow('404')
+    await expect(find(latest, { signature: 'nonsense' })).rejects.toThrow('not a signature')
+    await expect(find(latest, { signature: new TestKey().sign(sums) })).rejects.toThrow('unknown key')
+    await expect(find(latest, { signature: key.sign(`${sums}\n`) })).rejects.toThrow('wrong')
+    // An old release that is offered again under a higher number
+    await expect(find({ ...latest, tag_name: 'v9.0.0' })).rejects.toThrow('another version')
+    // Nothing is installed that is not in the signed list.
+    const others = `${'a'.repeat(64)}  Termside-0.2.0-other.zip\n`
+    expect((await find(latest, { sums: others }))?.file).toBeUndefined()
+  })
+
+  test('only accepts signatures of a security key with touch and PIN', () => {
+    const data = Buffer.from(sums)
+    const check = (signature: string, keys = [key.line]) => verifySignature(data, signature, keys)
+    expect(() => check(key.sign(sums))).not.toThrow()
+    expect(() => check(key.sign(sums), [])).toThrow('unknown key')
+    for (const flags of [0, 1, 4]) expect(() => check(key.sign(sums, { flags }))).toThrow('touch and PIN')
+    expect(() => check(key.sign(sums, { namespace: 'git' }))).toThrow('something else')
+    // Any changed bit, and any missing end
+    const bytes = Buffer.from(key.sign(sums).split('\n').slice(1, -2).join(''), 'base64')
+    const armor = (b: Buffer) =>
+      `-----BEGIN SSH SIGNATURE-----\n${b.toString('base64')}\n-----END SSH SIGNATURE-----\n`
+    expect(() => check(armor(bytes))).not.toThrow()
+    for (let i = 0; i < bytes.length; i++) {
+      const changed = Buffer.from(bytes)
+      changed[i] = (changed[i] ?? 0) ^ 1
+      expect(() => check(armor(changed)), `byte ${i}`).toThrow()
+      expect(() => check(armor(bytes.subarray(0, i))), `length ${i}`).toThrow()
+    }
+  })
+
+  const noSshKeygen = spawnSync('ssh-keygen', ['-?']).error !== undefined
+  test.skipIf(noSshKeygen || process.platform === 'win32')('understands the format of OpenSSH', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'termside-'))
+    writeFileSync(join(dir, 'signers'), `release ${key.line}\n`)
+    writeFileSync(join(dir, 'sig'), key.sign(sums))
+    const args = ['-Y', 'verify', '-n', SIGNATURE_NAMESPACE, '-I', 'release']
+    const { status, stderr } = spawnSync(
+      'ssh-keygen',
+      [...args, '-f', join(dir, 'signers'), '-s', join(dir, 'sig')],
+      { input: sums, encoding: 'utf8' },
+    )
+    expect(status, stderr).toBe(0)
+  })
+
+  test('only trusts security keys', () => {
+    for (const line of UPDATE_KEYS)
+      expect(line).toMatch(/^sk-ssh-ed25519@openssh\.com [A-Za-z0-9+/=]+( .*)?$/)
+    expect(new Set(UPDATE_KEYS).size).toBe(UPDATE_KEYS.length)
   })
 
   const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -320,18 +387,25 @@ describe('updates', () => {
   test('prepares, cancels and installs', async () => {
     const directory = join(mkdtempSync(join(tmpdir(), 'termside-')), 'update')
     const apply = vi.fn(async () => {})
+    const list = `${sha256('hello')}  Termside-0.2.0-app.zip\n`
     let stuck = true
     const updater = new Updater({
       version: '0.1.0',
       url: 'https://example.org/latest',
       directory,
       onProgress: vi.fn(),
-      installation: { fileName: () => 'app.zip', prepare: async () => ({ apply, discard: vi.fn() }) },
+      keys: [key.line],
+      installation: {
+        fileName: () => 'Termside-0.2.0-app.zip',
+        prepare: async () => ({ apply, discard: vi.fn() }),
+      },
       request: async (url, { signal }) => {
         if (url.endsWith('/latest')) {
-          const asset = { name: 'app.zip', size: 5, digest: `sha256:${sha256('hello')}` }
+          const asset = { name: 'Termside-0.2.0-app.zip', size: 5 }
           return Response.json({ tag_name: 'v0.2.0', assets: [asset] })
         }
+        if (url.endsWith('.txt')) return new Response(list)
+        if (url.endsWith('.sig')) return new Response(key.sign(list))
         if (!stuck) return new Response('hello')
         signal?.throwIfAborted() // like fetch, if it was cancelled before the request started
         return new Promise((_resolve, reject) => {

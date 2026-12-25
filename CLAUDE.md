@@ -18,7 +18,8 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - `npm run test:update` – after `npm run pack` on Windows or macOS: installs the app and lets it update itself
 - `npm run pack` – build installers
 - Release: set the version in `package.json`, add it to `CHANGELOG.md`, push the tag `v<version>`. The
-  workflow creates a draft release, which is published by hand.
+  workflow creates a draft release, which is signed (`npm run sign -- v<version>`) and published by hand.
+  See `docs/releasing.md`.
 
 ## Structure
 
@@ -41,6 +42,7 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - `src/main/store.ts` – saved connections and encrypted secrets
 - `src/main/updates.ts` – finds newer releases on GitHub, and installs them on Windows and macOS. The names of
   the files in `electron-builder.yml` must stay the same, or installed apps do not find them.
+- `src/main/signature.ts`, `update-keys.ts` – releases count only if one of these security keys signed them
 - `src/main/temp.ts` – temporary folders, removed when the app quits
 - `src/preload` – minimal bridge, no logic
 - `src/renderer/src/lib` – state (`store.ts`, `files.ts`), actions, translations, theme

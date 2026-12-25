@@ -1,9 +1,10 @@
 /**
  * Finds new versions on GitHub, and installs them on Windows and macOS. The system of Electron needs
  * paid certificates on macOS, so this does it by itself: it downloads the same file that users get
- * from the release page, compares it with the checksum that GitHub reports, and then runs the
+ * from the release page, compares it with the signed checksums of the release, and then runs the
  * installer (Windows) or replaces the app (macOS). On Linux, and for apps that cannot replace
- * themselves, such as the portable one, there is only a link.
+ * themselves, such as the portable one, there is only a link. Releases without a valid signature are
+ * ignored everywhere, so that a stolen GitHub account is not enough to spread another program.
  */
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -24,6 +25,7 @@ import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import type { Update } from '../shared/types'
 import { AppError } from './errors'
+import { parseChecksums, verifySignature } from './signature'
 
 const REPOSITORY = 'bitsofentropy/termside'
 
@@ -56,33 +58,47 @@ export function isNewer(version: string, current: string): boolean {
   return i >= 0 && (a[i] ?? 0) > (b[i] ?? 0)
 }
 
-/** Asks GitHub for the latest release. Returns null if it is not newer than this version. */
+/**
+ * Asks GitHub for the latest release. Returns null if it is not newer than this version, and throws if
+ * it is not signed with one of the keys.
+ */
 export async function findRelease(
   current: string,
   url: string,
   request: Fetch,
+  keys: readonly string[],
   fileName?: Installation['fileName'],
 ): Promise<{ version: string; page: string; file?: UpdateFile } | null> {
-  const response = await request(url, {
-    headers: { accept: 'application/vnd.github+json' },
-    credentials: 'omit',
-    signal: AbortSignal.timeout(10_000),
-  })
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const get = async (address: string, headers = {}) => {
+    const signal = AbortSignal.timeout(10_000)
+    const response = await request(address, { headers, credentials: 'omit', signal })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return response
+  }
+  const response = await get(url, { accept: 'application/vnd.github+json' })
   const { tag_name: tag, assets } = (await response.json()) as {
     tag_name?: unknown
-    assets?: { name: string; size: number; digest?: string | null }[]
+    assets?: { name: string; size: number }[]
   }
   if (typeof tag !== 'string' || !/^v\d+\.\d+\.\d+$/.test(tag) || !isNewer(tag, current)) return null
   const version = tag.slice(1)
   // Built here, so that the answer cannot make the app open or run anything else.
   const release = { version, page: `https://github.com/${REPOSITORY}/releases/tag/${tag}` }
-  const name = fileName?.(version)
-  const asset = name && Array.isArray(assets) ? assets.find((x) => x.name === name) : undefined
-  const sha256 = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? '')?.[1]
-  if (!asset || !sha256) return release
   const base =
     url === LATEST_RELEASE ? `https://github.com/${REPOSITORY}/releases/download/${tag}` : new URL(url).origin
+
+  const sums = Buffer.from(await (await get(`${base}/SHA256SUMS.txt`)).arrayBuffer())
+  verifySignature(sums, await (await get(`${base}/SHA256SUMS.txt.sig`)).text(), keys)
+  const checksums = parseChecksums(sums.toString())
+  // The names contain the version. Otherwise an old release could be offered again as a new one.
+  if (![...checksums.keys()].some((x) => x.startsWith(`Termside-${version}-`))) {
+    throw new Error('The signature belongs to another version')
+  }
+
+  const name = fileName?.(version)
+  const asset = name && Array.isArray(assets) ? assets.find((x) => x.name === name) : undefined
+  const sha256 = name && checksums.get(name)
+  if (!asset || !sha256) return release
   return { ...release, file: { url: `${base}/${name}`, size: asset.size, sha256 } }
 }
 
@@ -199,6 +215,8 @@ interface UpdaterOptions {
   /** Where to ask. Nothing is asked if it is empty. */
   url: string
   request: Fetch
+  /** Who may sign releases. */
+  keys: readonly string[]
   installation?: Installation
   /** For downloads. It is emptied at every start. */
   directory: string
@@ -217,8 +235,8 @@ export class Updater {
   }
 
   async find(): Promise<Update | null> {
-    const { version, url, request, installation } = this.options
-    const release = url ? await findRelease(version, url, request, installation?.fileName) : null
+    const { version, url, request, keys, installation } = this.options
+    const release = url ? await findRelease(version, url, request, keys, installation?.fileName) : null
     this.file = release?.file
     return release && { version: release.version, url: release.page, canInstall: !!release.file }
   }

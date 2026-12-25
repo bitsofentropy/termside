@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import electronPath from 'electron'
 import { _electron, type Page } from 'playwright-core'
 import ssh2 from 'ssh2'
+import { TestKey } from './security-key.ts'
 import { freePort, startSshd } from './sshd.ts'
 
 const server = await startSshd()
@@ -42,9 +43,14 @@ Host legacy
 )
 
 // Stands in for GitHub
-const releases = createServer((_request, response) =>
-  response.end(JSON.stringify({ tag_name: 'v99.0.0' })),
-).listen(0, '127.0.0.1')
+const signer = new TestKey()
+const sums = `${'0'.repeat(64)}  Termside-99.0.0-linux-amd64.deb\n`
+let signature = new TestKey().sign(sums)
+const releases = createServer((request, response) => {
+  if (request.url === '/SHA256SUMS.txt') response.end(sums)
+  else if (request.url === '/SHA256SUMS.txt.sig') response.end(signature)
+  else response.end(JSON.stringify({ tag_name: 'v99.0.0' }))
+}).listen(0, '127.0.0.1')
 await once(releases, 'listening')
 let updateUrl = ''
 
@@ -63,6 +69,7 @@ const launch = (flags: string[] = []) =>
       HOME: home,
       TERMSIDE_DATA_DIR: join(server.dir, 'data'),
       TERMSIDE_UPDATE_URL: updateUrl,
+      TERMSIDE_UPDATE_KEYS: signer.line,
     } as Record<string, string>,
   })
 
@@ -563,6 +570,11 @@ try {
   app = await launch()
   page = await openWindow()
   const update = page.locator('.toast.update')
+  await page.locator('.welcome').waitFor()
+  await new Promise((r) => setTimeout(r, 1000))
+  assert.equal(await update.count(), 0, 'ignores a release that someone else signed')
+  signature = signer.sign(sums)
+  await page.reload()
   const updateSettings = page.locator('dialog.modal')
   await update.getByText('Termside 99.0.0 ist verfügbar.').waitFor()
   await shot(page, 'update')

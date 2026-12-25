@@ -79,6 +79,7 @@
     "test:e2e": "npm run build && node tests/e2e.ts",
     "test:smoke": "node tests/smoke.ts",
     "test:update": "node tests/update.ts",
+    "sign": "node scripts/sign-release.ts",
     "pack": "npm run build && electron-builder --publish never"
   }
 }

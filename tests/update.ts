@@ -22,6 +22,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
+import { TestKey } from './security-key.ts'
 
 const windows = process.platform === 'win32'
 assert(windows || process.platform === 'darwin', 'Only Windows and macOS install updates')
@@ -46,11 +47,14 @@ writeFileSync(marker, 'old')
 step(`installs ${installer}`)
 
 const content = readFileSync(installer)
-const digest = `sha256:${createHash('sha256').update(content).digest('hex')}`
 const name = `Termside-99.0.0-${suffix}`
+const sums = `${createHash('sha256').update(content).digest('hex')}  ${name}\n`
+const key = new TestKey()
 const server = createServer((request, response) => {
   if (request.url === `/${name}`) response.end(content)
-  else response.end(JSON.stringify({ tag_name: 'v99.0.0', assets: [{ name, size: content.length, digest }] }))
+  else if (request.url === '/SHA256SUMS.txt') response.end(sums)
+  else if (request.url === '/SHA256SUMS.txt.sig') response.end(key.sign(sums))
+  else response.end(JSON.stringify({ tag_name: 'v99.0.0', assets: [{ name, size: content.length }] }))
 }).listen(0, '127.0.0.1')
 await once(server, 'listening')
 const { port } = server.address() as { port: number }
@@ -86,6 +90,7 @@ const app = await _electron.launch({
     ...process.env,
     TERMSIDE_DATA_DIR: join(dir, 'data'),
     TERMSIDE_UPDATE_URL: `http://127.0.0.1:${port}/latest`,
+    TERMSIDE_UPDATE_KEYS: key.line,
   } as Record<string, string>,
 })
 const page = await app.firstWindow()

@@ -126,8 +126,8 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 - Host keys are checked on every connection. Termside warns you if one changes.
 - Termside connects to your servers and nowhere else, with one exception: at startup it asks GitHub
   for the latest version, which you can turn off in the settings. There is no telemetry.
-- Updates are only downloaded when you ask for them, and only installed if they match the checksum that
-  GitHub reports for the release.
+- Updates are only downloaded when you ask for them. Every release is signed with a security key that
+  is not on GitHub, and Termside ignores releases without a valid signature.
 
 ## Roadmap
 
