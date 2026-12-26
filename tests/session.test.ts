@@ -13,9 +13,10 @@ import {
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import type { Ask } from '../src/main/ssh/auth'
+import type { SessionDeps } from '../src/main/ssh/clients'
 import { KnownHosts } from '../src/main/ssh/known-hosts'
 import * as remote from '../src/main/ssh/remote-fs'
-import { Session, type SessionDeps } from '../src/main/ssh/session'
+import { Session } from '../src/main/ssh/session'
 import { TransferManager } from '../src/main/ssh/transfers'
 import { shellQuote } from '../src/shared/shell'
 import type { Profile, ServerInfo, ServerStats, SessionState, Transfer } from '../src/shared/types'
@@ -151,6 +152,18 @@ describe.skipIf(!hasSshd)('against a real OpenSSH server', () => {
     expect(hosts.check('h', 22, key(1)).state).toBe('trusted')
     expect(hosts.check('h', 22, key(2))).toMatchObject({ state: 'changed', previous: expect.any(String) })
     expect(hosts.check('h', 2222, key(1)).state).toBe('unknown')
+  })
+
+  test('trusts a certificate only until it changes', () => {
+    const file = join(work, 'known-certificates.json')
+    new KnownHosts(file).trust('h', 3389, Buffer.from('one'), true)
+    const hosts = new KnownHosts(file)
+    expect(hosts.check('h', 3389, Buffer.from('one'), true).state).toBe('trusted')
+    expect(hosts.check('h', 3389, Buffer.from('two'), true)).toMatchObject({
+      state: 'changed',
+      type: 'X.509',
+      previous: expect.any(String),
+    })
   })
 
   test('connects through a jump host', async () => {

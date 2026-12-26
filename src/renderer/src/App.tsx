@@ -3,10 +3,13 @@ import {
   type DockviewReadyEvent,
   type DockviewTheme,
   type IDockviewHeaderActionsProps,
+  type IDockviewPanelProps,
 } from 'dockview-react'
 import { Columns2, Plus, Rows2 } from 'lucide-react'
 import { useEffect } from 'react'
+import { isDesktop } from '../../shared/types'
 import { ContextMenu } from './components/ContextMenu'
+import { DesktopPanel } from './components/DesktopPanel'
 import { Dialogs } from './components/Dialogs'
 import { EditorPanel } from './components/EditorPanel'
 import { Prompts } from './components/Prompts'
@@ -17,10 +20,11 @@ import { TerminalPanel } from './components/TerminalPanel'
 import { TitleBar } from './components/TitleBar'
 import { Toasts } from './components/Toasts'
 import { Welcome } from './components/Welcome'
-import { attachDock, duplicateActive } from './lib/actions'
+import { attachDock, duplicateActive, type TerminalParams } from './lib/actions'
 import { useT } from './lib/i18n'
 import { openNewTabMenu } from './lib/shell-menu'
 import { shortcutLabel, useShortcuts } from './lib/shortcuts'
+import { useStore } from './lib/store'
 import { useApplyTheme } from './lib/theme'
 
 const theme: DockviewTheme = { name: 'termside', className: 'dockview-theme-termside', gap: 6 }
@@ -59,7 +63,16 @@ function GroupActions({ isGroupActive }: IDockviewHeaderActionsProps) {
   )
 }
 
-const components = { terminal: TerminalPanel, editor: EditorPanel }
+/** The tab of a connection. Its profile tells what it shows, so that saved layouts always fit. */
+function SessionPanel(props: IDockviewPanelProps<TerminalParams>) {
+  const desktop = useStore((s) => {
+    const session = s.sessions[props.params.sessionId]
+    return !!session && isDesktop(session.profile)
+  })
+  return desktop ? <DesktopPanel {...props} /> : <TerminalPanel {...props} />
+}
+
+const components = { terminal: SessionPanel, editor: EditorPanel }
 const onReady = (event: DockviewReadyEvent) => attachDock(event.api)
 
 export function App() {

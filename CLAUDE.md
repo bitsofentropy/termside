@@ -1,16 +1,18 @@
 # Termside
 
 Open-source SSH workspace for Windows, macOS and Linux: terminals in tabs and splits, a file tree
-that follows the shell, an editor for remote files and server stats.
+that follows the shell, an editor for remote files and server stats. It also opens remote desktops (RDP, VNC).
 
-Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockview, electron-vite.
+Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, noVNC, IronRDP, CodeMirror 6, Dockview,
+electron-vite.
 
 ## Commands
 
 - `npm run dev` – start with hot reload (once before: `npx install-electron`)
 - `npm run lint`, `npm run format`, `npm run typecheck`
 - `npm test` – unit and integration tests. The latter start a real `sshd` and are skipped without
-  one (Linux only; needs root or passwordless sudo).
+  one (Linux only; needs root or passwordless sudo). Those for RDP need `freerdp3-shadow-x11`, `winpr3-utils`,
+  `xvfb` and `xterm`.
 - `npm run test:e2e` – builds the app and drives it with Playwright. Without a display, use
   `xvfb-run -a`. `SHOTS=<existing folder>` saves screenshots, `APP=<path>` tests a packaged app.
 - `APP=<path> npm run test:smoke` – starts a packaged app and connects to a small built-in server.
@@ -24,13 +26,19 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 
 - `src/shared` – types and the IPC contract (`ipc.ts`). Start here when adding a call.
 - `src/main/ssh` – everything SSH, free of Electron imports so that it can be tested in Node.js
-  - `session.ts` – one connection: shell, probe, SFTP, flow control, jump hosts
+  - `session.ts` – one connection: shell, probe, SFTP, flow control
+  - `clients.ts` – the SSH connections behind a tab, jump hosts and the question whether to trust a host
   - `auth.ts` – order of authentication methods and the questions to the user
   - `probe.ts` – shell loop on the server that reports stats and the working directory
   - `remote-fs.ts` – file operations and editing, including sudo
   - `transfers.ts` – uploads and downloads with progress and cancellation
   - `forwards.ts`, `socks.ts` – port forwarding per saved connection, shared by its sessions
   - `ssh-config.ts`, `config-import.ts` – reads OpenSSH configurations and turns hosts into connections
+- `src/main/desktop` – remote desktops, also free of Electron imports
+  - `desktop.ts` – what RDP and VNC share: the way to the server (also through jump hosts), TLS, passwords
+  - `vnc.ts` – signs in to a VNC server, then passes the messages on to noVNC in the renderer
+  - `rdp.ts`, `rdp-worker.ts` – runs IronRDP (WebAssembly for browsers) in a worker thread that imitates the
+    needed parts of a browser. The renderer only gets pixels and sends mouse and keys.
 - `src/main/host.ts` – what servers and this computer have in common: a terminal, files, commands
 - `src/main/local` – local terminals. `shells.ts` finds the shells, `elevated.ts` runs them as
   administrator in a second process, `shell-files.ts` manages the files of WSL with commands.
@@ -55,6 +63,10 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   any login shell).
 - **Secrets never reach the renderer** and are never stored unencrypted. The renderer only learns
   whether a secret exists.
+  This is why VNC logins are done in the main process and why RDP does not run in the renderer.
+- A connection without `protocol` is an SSH connection. Remote desktops have neither a terminal nor files, so
+  code about those has to check `isDesktop()`.
+- Destroy a TLS socket before the socket below it, or Node.js crashes (see `closeStreams`).
 - File names from the server are untrusted. Use `safeLocalName` for local paths and `shellQuote`
   for commands. Quotes are not enough for text that is typed into a terminal: refuse it if
   `hasControls` (`src/shared/shell.ts`), and use `cleanPaste` for pasted text.

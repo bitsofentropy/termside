@@ -29,6 +29,8 @@ platform, and nothing has to be installed on your servers.
 - **Restored workspace** – tabs, splits and open files come back after a restart. Hidden tabs connect
   when you open them.
 - **Local terminals** – a shell on your own computer, with the same file tree, editor and stats.
+- **Remote desktops** – RDP and VNC in the same tabs and splits, also through an SSH jump host, with a shared
+  text clipboard.
 - **Import** – takes over the hosts of your `~/.ssh/config`, including jump hosts and port forwards.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
   two-factor prompts and jump hosts.
@@ -113,6 +115,14 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
   gets these rights. The file tree and the editor keep those of your account.
 - **WSL** tabs work like a connection to a server: files, permissions, links and usage are those of the
   distribution.
+- **RDP** adapts the resolution to the tab if the server supports it, otherwise the picture is shrunk. Servers
+  without Network Level Authentication, such as xrdp, show their own login. Keys are sent by their position, so
+  choose your keyboard in the connection if characters are mixed up. Sound, drives and printers are not
+  supported, and neither are RD gateways and Kerberos.
+- **VNC** supports servers without a password, with a VNC password, with TLS and a certificate (VeNCrypt), and
+  macOS with the user of the Mac. Most servers encrypt only the password: use a jump host in networks that you
+  do not trust.
+- **The clipboard** is shared with a remote desktop while it has the focus, so its server can read what you copied.
 - **Importing `~/.ssh/config`** copies the hosts once, later changes are not followed. `Include`,
   wildcards and `Match host` work as in OpenSSH. `ProxyCommand` is not supported, except for the
   common `ssh -W %h:%p jumphost`.
@@ -123,7 +133,8 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 
 - Passwords and passphrases are encrypted with the key storage of your system (Keychain, DPAPI,
   Secret Service). If there is none, they are not stored at all.
-- Host keys are checked on every connection. Termside warns you if one changes.
+- Host keys, and the certificates of remote desktops, are checked on every connection. Termside warns you if
+  one changes. Windows renews its own certificate about every six months, which causes this warning, too.
 - Termside connects to your servers and nowhere else, with one exception: at startup it asks GitHub
   for the latest version, which you can turn off in the settings. There is no telemetry.
 - Updates are only downloaded when you ask for them, and only installed if they match the checksum that

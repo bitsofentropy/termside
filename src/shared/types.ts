@@ -2,15 +2,24 @@
 
 export type AuthMethod = 'password' | 'key' | 'agent'
 
+export const PROTOCOLS = ['ssh', 'rdp', 'vnc'] as const
+export type Protocol = (typeof PROTOCOLS)[number]
+export const DEFAULT_PORTS: Record<Protocol, number> = { ssh: 22, rdp: 3389, vnc: 5900 }
+
 export interface Profile {
   id: string
+  /** Missing means SSH, as in connections of older versions. */
+  protocol?: Protocol
   name: string
   group: string
   host: string
   port: number
+  /** May be empty for RDP, which asks for it then, and for VNC, where most servers have no users. */
   username: string
   auth: AuthMethod
   privateKeyPath?: string
+  /** The keyboard of this computer for RDP, see `KEYBOARDS`. Missing means that it is guessed. */
+  keyboard?: string
   /** Id of another profile that is used as a jump host. */
   jumpHostId?: string
   color: string
@@ -24,6 +33,11 @@ export interface Profile {
   hasPassword?: boolean
   hasPassphrase?: boolean
 }
+
+export const protocolOf = (profile: Profile): Protocol => profile.protocol ?? 'ssh'
+
+/** Whether a connection shows a remote desktop. It has no terminal and no files. */
+export const isDesktop = (profile: Profile): boolean => protocolOf(profile) !== 'ssh'
 
 /** The distribution of a WSL terminal. It has its own files, so it is treated like a server. */
 export const wslDistro = (profile: Profile): string | undefined =>
@@ -91,6 +105,36 @@ export interface SessionState {
   /** Why the session closed. Missing after a regular logout. */
   error?: string
 }
+
+/** The place for a remote desktop, in pixels of the screen. */
+export interface DesktopSize {
+  width: number
+  height: number
+  /** How much larger than usual the system shows everything, such as 2 on a high-density screen. */
+  scale: number
+}
+
+/** A part of a remote desktop that changed. */
+export interface DesktopFrame {
+  screen: { width: number; height: number }
+  x: number
+  y: number
+  width: number
+  height: number
+  /** RGBA */
+  data: Uint8Array
+}
+
+/** What the user does on a remote desktop. Only used by RDP. */
+export type DesktopInput =
+  | { type: 'key'; scancode: number; down: boolean }
+  | { type: 'move'; x: number; y: number }
+  /** Numbered as in the DOM. */
+  | { type: 'button'; button: number; down: boolean }
+  | { type: 'wheel'; vertical: boolean; amount: number }
+  | { type: 'locks'; scroll: boolean; num: boolean; caps: boolean }
+  /** Lets go of everything that is held down. */
+  | { type: 'release' }
 
 export interface ServerStats {
   /** 0..100, undefined until two samples have been taken. */

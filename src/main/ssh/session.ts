@@ -1,32 +1,21 @@
-import type { Duplex } from 'node:stream'
-import ssh2, {
-  type AcceptConnection,
-  type ClientChannel,
-  type Client as ClientType,
-  type RejectConnection,
-  type SFTPWrapper,
-  type TcpConnectionDetails,
+import type {
+  AcceptConnection,
+  ClientChannel,
+  Client as ClientType,
+  RejectConnection,
+  SFTPWrapper,
+  TcpConnectionDetails,
 } from 'ssh2'
-import type { Profile, ProfileSecrets, ServerInfo, ServerStats, SessionState } from '../../shared/types'
+import type { Profile, ServerInfo, ServerStats, SessionState } from '../../shared/types'
 import { AppError } from '../errors'
 import type { TerminalHost } from '../host'
-import { type Ask, agentSocket, createAuthHandler } from './auth'
-import type { KnownHosts } from './known-hosts'
+import { type SessionDeps, SshClients, tunnel } from './clients'
 import { PROBE_COMMAND, ProbeParser } from './probe'
 
-const CONNECT_TIMEOUT = 20_000
 export const STATS_INTERVAL = 2_000
 /** Reading from the server pauses while the terminal is this far behind. */
 export const HIGH_WATER = 1024 * 1024
 export const LOW_WATER = 256 * 1024
-
-export interface SessionDeps {
-  knownHosts: KnownHosts
-  ask: Ask
-  findProfile(id: string): Profile | undefined
-  secret(profileId: string, key: keyof ProfileSecrets): string | undefined
-  remember(profile: Profile, key: keyof ProfileSecrets, value: string): void
-}
 
 export interface SessionEvents {
   state(state: SessionState): void
@@ -38,7 +27,8 @@ export interface SessionEvents {
 
 /** One SSH connection with an interactive shell, SFTP access and server monitoring. */
 export class Session implements TerminalHost {
-  private clients: ClientType[] = []
+  private readonly clients: SshClients
+  private client?: ClientType
   private shell?: ClientChannel
   private probe?: ClientChannel
   private statsTimer?: NodeJS.Timeout
@@ -59,17 +49,19 @@ export class Session implements TerminalHost {
   constructor(
     readonly profile: Profile,
     size: { cols: number; rows: number },
-    private readonly deps: SessionDeps,
+    deps: SessionDeps,
     private readonly on: SessionEvents,
   ) {
     this.size = size
+    this.clients = new SshClients(deps, (error) => this.close(error))
   }
 
   async connect(): Promise<void> {
     this.on.state({ status: 'connecting' })
     try {
-      const client = await this.openClient(this.profile, new Set())
+      const client = await this.clients.open(this.profile)
       if (this.closed) return
+      this.client = client
       client.on('tcp connection', this.onTcpConnection)
       await this.openShell(client)
       if (this.closed) return
@@ -78,107 +70,6 @@ export class Session implements TerminalHost {
     } catch (error) {
       this.close(error instanceof Error ? error.message : String(error))
     }
-  }
-
-  private async openClient(profile: Profile, visited: Set<string>): Promise<ClientType> {
-    if (visited.has(profile.id)) throw new AppError('EFAIL', 'The jump hosts form a loop')
-    visited.add(profile.id)
-
-    let sock: Duplex | undefined
-    if (profile.jumpHostId) {
-      const jump = this.deps.findProfile(profile.jumpHostId)
-      if (!jump) throw new AppError('EFAIL', 'The jump host does not exist anymore')
-      const via = await this.openClient(jump, visited)
-      sock = await new Promise<Duplex>((resolve, reject) => {
-        via.forwardOut('127.0.0.1', 0, profile.host, profile.port, (error, channel) =>
-          error ? reject(error) : resolve(channel),
-        )
-      })
-    }
-    if (this.closed) throw new AppError('ECANCELLED', 'Cancelled')
-
-    const client = new ssh2.Client()
-    this.clients.push(client)
-
-    return new Promise<ClientType>((resolve, reject) => {
-      let failure: unknown
-      let timer: NodeJS.Timeout | undefined
-      const fail = (error: unknown) => {
-        clearTimeout(timer)
-        failure ??= error
-        reject(failure)
-        client.end()
-      }
-      // The timeout covers the network only, not the time the user needs to answer a prompt.
-      const armTimeout = () => {
-        clearTimeout(timer)
-        timer = setTimeout(() => fail(new Error('Connection timed out')), CONNECT_TIMEOUT)
-      }
-      const ask: Ask = async (request) => {
-        clearTimeout(timer)
-        const answer = await this.deps.ask(request)
-        armTimeout()
-        return answer
-      }
-      const auth = createAuthHandler(
-        {
-          profile,
-          ask,
-          secret: (key) => this.deps.secret(profile.id, key),
-          remember: (key, value) => this.deps.remember(profile, key, value),
-        },
-        fail,
-      )
-
-      client.on('ready', () => {
-        clearTimeout(timer)
-        auth.succeeded()
-        resolve(client)
-      })
-      client.on('error', (error) => {
-        fail(error)
-        this.close((failure as Error).message) // the first error is the real cause
-      })
-      client.on('close', () => {
-        fail(new Error('The connection was closed'))
-        this.close((failure as Error).message)
-      })
-
-      armTimeout()
-      client.connect({
-        host: profile.host,
-        port: profile.port,
-        username: profile.username,
-        sock,
-        agent: profile.auth === 'agent' ? agentSocket() : undefined,
-        readyTimeout: 0,
-        keepaliveInterval: 15_000,
-        keepaliveCountMax: 4,
-        authHandler: auth.handler,
-        hostVerifier: (key: Buffer, verify: (ok: boolean) => void) => {
-          this.verifyHost(profile, key, ask).then((ok) => {
-            if (!ok) fail(new AppError('ECANCELLED', 'The host key was not accepted'))
-            verify(ok)
-          }, fail)
-        },
-      })
-    })
-  }
-
-  private async verifyHost(profile: Profile, key: Buffer, ask: Ask): Promise<boolean> {
-    const { knownHosts } = this.deps
-    const check = knownHosts.check(profile.host, profile.port, key)
-    if (check.state === 'trusted') return true
-    const answer = await ask({
-      kind: 'hostkey',
-      title: `${profile.host}:${profile.port}`,
-      host: profile.host,
-      keyType: check.type,
-      fingerprint: check.fingerprint,
-      previous: check.previous,
-    })
-    if (answer) knownHosts.trust(profile.host, profile.port, key)
-    return !!answer
   }
 
   private openShell(client: ClientType): Promise<void> {
@@ -248,16 +139,15 @@ export class Session implements TerminalHost {
     if (this.unacked < LOW_WATER && this.shell?.isPaused()) this.shell.resume()
   }
 
-  private client(): ClientType {
-    const client = this.clients.at(-1)
-    if (this.closed || !this.shell || !client) throw new AppError('EFAIL', 'Not connected')
-    return client
+  private needClient(): ClientType {
+    if (this.closed || !this.shell || !this.client) throw new AppError('EFAIL', 'Not connected')
+    return this.client
   }
 
   /** Opens an additional SFTP channel. The caller has to end it. */
   openSftp(): Promise<SFTPWrapper> {
     return new Promise((resolve, reject) => {
-      this.client().sftp((error, sftp) => (error ? reject(error) : resolve(sftp)))
+      this.needClient().sftp((error, sftp) => (error ? reject(error) : resolve(sftp)))
     })
   }
 
@@ -285,12 +175,8 @@ export class Session implements TerminalHost {
   }
 
   /** Opens a connection from the server to a target in its network. */
-  connectFromServer(host: string, port: number): Promise<ClientChannel> {
-    return new Promise((resolve, reject) => {
-      this.client().forwardOut('127.0.0.1', 0, host, port, (error, channel) =>
-        error ? reject(error) : resolve(channel),
-      )
-    })
+  async connectFromServer(host: string, port: number): Promise<ClientChannel> {
+    return tunnel(this.needClient(), host, port)
   }
 
   /** Listens on a port of the server. Returns a function that stops listening. */
@@ -299,7 +185,7 @@ export class Session implements TerminalHost {
     port: number,
     listener: (channel: ClientChannel) => void,
   ): Promise<() => Promise<void>> {
-    const client = this.client()
+    const client = this.needClient()
     const key = `${host}:${port}`
     if (this.listeners.has(key)) throw new AppError('EFAIL', `Port ${port} is already forwarded`)
     this.listeners.set(key, listener)
@@ -320,7 +206,7 @@ export class Session implements TerminalHost {
 
   exec(command: string, input: string): Promise<{ code: number; stdout: Buffer; stderr: string }> {
     return new Promise((resolve, reject) => {
-      this.client().exec(command, (error, channel) => {
+      this.needClient().exec(command, (error, channel) => {
         if (error) return reject(error)
         const out: Buffer[] = []
         const err: Buffer[] = []
@@ -343,8 +229,7 @@ export class Session implements TerminalHost {
     this.closed = true
     clearInterval(this.statsTimer)
     for (const timer of this.cwdTimers) clearTimeout(timer)
-    // The target connection runs through the jump hosts, so close it first.
-    for (const client of this.clients.reverse()) client.end()
+    this.clients.close()
     this.resolveClosed()
     this.on.state({ status: 'closed', error })
   }

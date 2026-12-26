@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { COLORS } from '../../shared/colors'
-import type { Forward, ImportHost, Profile } from '../../shared/types'
+import { type Forward, type ImportHost, type Profile, protocolOf } from '../../shared/types'
 import type { ConfigEnv, ResolvedHost, SshConfig } from './ssh-config'
 
 const DEFAULT_KEYS = ['id_ed25519', 'id_ecdsa', 'id_rsa']
@@ -46,7 +46,10 @@ function jumpsOf(config: SshConfig, host: ResolvedHost): string[] {
 function findExisting(profiles: Profile[], name: string, host: ResolvedHost, jumps: string[]) {
   // Private addresses can exist behind several jump hosts, so then the name has to match, too.
   return profiles.find(
-    (p) => sameTarget(p, host) && (p.name === name || (!p.jumpHostId && jumps.length === 0)),
+    (p) =>
+      protocolOf(p) === 'ssh' &&
+      sameTarget(p, host) &&
+      (p.name === name || (!p.jumpHostId && jumps.length === 0)),
   )
 }
 

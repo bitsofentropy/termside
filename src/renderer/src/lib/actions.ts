@@ -1,6 +1,13 @@
 import type { DockviewApi } from 'dockview-react'
 import { COLORS } from '../../../shared/colors'
-import { hasLocalFiles, type Profile, wslDistro } from '../../../shared/types'
+import {
+  DEFAULT_PORTS,
+  hasLocalFiles,
+  isDesktop,
+  type Profile,
+  protocolOf,
+  wslDistro,
+} from '../../../shared/types'
 import { ApiError, call, on, send } from './api'
 import { dropTree, getTree, navigate, navigateTo, refresh, report } from './files'
 import { basename, cdCommand, parseTarget } from './format'
@@ -21,8 +28,14 @@ export interface EditorParams {
 const HISTORY = 60
 
 let dock: DockviewApi | undefined
-/** The terminals by their session, for other parts of the app. */
-export const terminals = new Map<string, { focus(): void; connect(): void }>()
+/** What tabs offer to other parts of the app, by their session. */
+export interface TabHandle {
+  focus(): void
+  connect(): void
+  /** Only remote desktops have it, because the system keeps these keys for itself. */
+  sendCtrlAltDel?(): void
+}
+export const terminals = new Map<string, TabHandle>()
 
 /** Does nothing if the active tab is an editor. */
 export const focusTerminal = () => terminals.get(get().activePanel ?? '')?.focus()
@@ -122,14 +135,18 @@ export const loadShells = async () => set({ shells: await call('app:shells') })
 
 /** What a connection leads to, independent of its name. */
 export const targetOf = (p: Profile) =>
-  p.local ? t('thisComputer') : `${p.username}@${p.host}${p.port === 22 ? '' : `:${p.port}`}`
+  p.local
+    ? t('thisComputer')
+    : `${isDesktop(p) ? `${p.protocol}://` : ''}${p.username && `${p.username}@`}${p.host}${
+        p.port === DEFAULT_PORTS[protocolOf(p)] ? '' : `:${p.port}`
+      }`
 
 export function openSession(profile: Profile, direction?: Direction): void {
   if (!dock) return
   const id = crypto.randomUUID()
   set((s) => ({
     sessions: { ...s.sessions, [id]: { id, profile, status: 'connecting', history: [] } },
-    sidebarView: 'files',
+    ...(!isDesktop(profile) && { sidebarView: 'files' }),
   }))
   const reference = dock.activeGroup
   dock.addPanel<TerminalParams>({
@@ -149,7 +166,11 @@ export function quickConnect(text: string): boolean {
   const target = parseTarget(text)
   if (!target) return false
   const saved = get().profiles.find(
-    (p) => p.host === target.host && p.port === target.port && p.username === target.username,
+    (p) =>
+      protocolOf(p) === target.protocol &&
+      p.host === target.host &&
+      p.port === target.port &&
+      (p.username === target.username || (isDesktop(p) && !target.username)),
   )
   openSession(saved ?? newProfile(target))
   return true
@@ -290,7 +311,9 @@ async function init(): Promise<void> {
   on('session:state', (id, state) => {
     updateSession(id, { error: undefined, ...state })
     // Shows the home folder even if the server cannot report a working directory.
-    if (state.status === 'connected' && !getTree(id).root) void navigateTo(id, '~')
+    const profile = get().sessions[id]?.profile
+    const hasFiles = profile && !isDesktop(profile)
+    if (state.status === 'connected' && hasFiles && !getTree(id).root) void navigateTo(id, '~')
     if (state.status === 'closed') updateSession(id, { stats: undefined, history: [] })
   })
   on('session:cwd', setCwd)

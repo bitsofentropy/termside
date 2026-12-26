@@ -5,19 +5,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import type { IDockviewPanelProps } from 'dockview-react'
-import {
-  ArrowDown,
-  ArrowUp,
-  ClipboardPaste,
-  Columns2,
-  Copy,
-  Eraser,
-  RotateCw,
-  Rows2,
-  Search,
-  Unplug,
-  X,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, ClipboardPaste, Columns2, Copy, Eraser, Rows2, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { hasControls, shellQuote } from '../../../shared/shell'
 import { duplicateActive, setCwd, type TerminalParams, terminals } from '../lib/actions'
@@ -29,6 +17,7 @@ import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
 import { get, set, toast, useStore } from '../lib/store'
 import { useTerminalLook } from '../lib/theme'
+import { SessionStatus } from './SessionStatus'
 
 interface Handle {
   term: Terminal
@@ -321,24 +310,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
           </button>
         </form>
       )}
-      {session?.status === 'connecting' && (
-        <div className="terminal-connecting">
-          <span className="spinner" /> {t('connecting')}
-        </div>
-      )}
-      {session?.status === 'closed' && (
-        <div className="terminal-closed" role="status">
-          <Unplug size={16} />
-          <div>
-            <strong>{session.error ? t('disconnected') : t('sessionEnded')}</strong>
-            {session.error && <span>{session.error}</span>}
-          </div>
-          <button type="button" className="button primary" onClick={() => handle?.connect()}>
-            <RotateCw size={13} /> {t('reconnect')}
-          </button>
-          <small>{t('reconnectHint')}</small>
-        </div>
-      )}
+      <SessionStatus session={session} hint={t('reconnectHint')} reconnect={() => handle?.connect()} />
       {dropping && (
         <div className="drop-hint">
           {isLocal(sessionId) ? t('insertPath') : t('dropHere', session?.cwd ?? '~')}

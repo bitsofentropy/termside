@@ -1,4 +1,7 @@
 import type {
+  DesktopFrame,
+  DesktopInput,
+  DesktopSize,
   DirListing,
   Forward,
   ForwardView,
@@ -47,6 +50,9 @@ export interface IpcCalls {
   ) => { profiles: Profile[]; count: number }
 
   'session:connect': (id: string, profile: Profile, size: { cols: number; rows: number }) => void
+  /** Opens a remote desktop. It reports its state like other sessions. */
+  'desktop:connect': (id: string, profile: Profile, size: DesktopSize) => void
+  /** Also for remote desktops. */
   'session:close': (id: string) => void
 
   'forwards:get': (profileId: string) => ForwardView[]
@@ -77,6 +83,15 @@ export interface IpcSends {
   'session:resize': (id: string, cols: number, rows: number) => void
   /** Flow control: the terminal has processed this many bytes. */
   'session:ack': (id: string, bytes: number) => void
+  /** VNC: a message for the server. */
+  'desktop:write': (id: string, data: Uint8Array) => void
+  /** RDP: mouse and keyboard. */
+  'desktop:input': (id: string, inputs: DesktopInput[]) => void
+  'desktop:resize': (id: string, size: DesktopSize) => void
+  /** Flow control of RDP: the last frame was drawn. */
+  'desktop:drawn': (id: string) => void
+  /** RDP: offers a text of this computer to the server. */
+  'desktop:clipboard': (id: string, text: string) => void
   'transfer:startDrag': (localPaths: string[]) => void
   'prompt:answer': (promptId: string, answer: PromptAnswer) => void
 }
@@ -88,6 +103,13 @@ export interface IpcEvents {
   'session:cwd': (id: string, path: string) => void
   'session:stats': (id: string, stats: ServerStats) => void
   'session:info': (id: string, info: ServerInfo) => void
+  /** VNC: messages of the server, after the main process signed in. */
+  'desktop:data': (id: string, data: Uint8Array) => void
+  'desktop:frame': (id: string, frame: DesktopFrame) => void
+  /** RDP: a mouse pointer as a value for CSS. */
+  'desktop:cursor': (id: string, cursor: string) => void
+  /** RDP: a text was copied on the server. */
+  'desktop:clipboard': (id: string, text: string) => void
   'forwards:update': (profileId: string, forwards: ForwardView[]) => void
   'transfer:update': (transfer: Transfer) => void
   'update:progress': (percent: number) => void

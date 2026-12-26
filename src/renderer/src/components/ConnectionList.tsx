@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
-import type { Profile } from '../../../shared/types'
+import { isDesktop, type Profile } from '../../../shared/types'
 import {
   deleteProfile,
   editProfile,
@@ -26,6 +26,7 @@ import {
   openLocal,
   openSession,
   profileLabel,
+  targetOf,
 } from '../lib/actions'
 import { useT } from '../lib/i18n'
 import { groupProfiles, shellItems } from '../lib/shell-menu'
@@ -42,7 +43,7 @@ export function ConnectionList() {
 
   const needle = query.toLowerCase()
   const groups = groupProfiles(
-    profiles.filter((p) => `${p.name} ${p.group} ${p.username}@${p.host}`.toLowerCase().includes(needle)),
+    profiles.filter((p) => `${p.name} ${p.group} ${targetOf(p)}`.toLowerCase().includes(needle)),
   )
 
   const openItems = (profile: Profile): MenuItem[] => [
@@ -67,7 +68,9 @@ export function ConnectionList() {
           ...openItems(profile),
           'separator',
           { label: t('edit'), icon: <Pencil />, run: () => editProfile(profile) },
-          { label: t('forwards'), icon: <Cable />, run: () => void openForwards(profile) },
+          ...(isDesktop(profile)
+            ? []
+            : [{ label: t('forwards'), icon: <Cable />, run: () => void openForwards(profile) }]),
           {
             label: t('duplicate'),
             icon: <CopyPlus />,
@@ -170,10 +173,7 @@ export function ConnectionList() {
                     </span>
                     <span className="card-text">
                       <strong>{profileLabel(profile)}</strong>
-                      <small>
-                        {profile.username}@{profile.host}
-                        {profile.port !== 22 && `:${profile.port}`}
-                      </small>
+                      <small>{targetOf(profile)}</small>
                     </span>
                     {open > 0 && (
                       <span className="open-count" title={t('connected')}>

@@ -223,6 +223,16 @@ const en = {
   warnGit: 'Looks like a Git server without a shell.',
   warnForwards: 'Some port forwards cannot be imported.',
   warnMatch: 'Match blocks with conditions other than host names are left out.',
+  protocol: 'Protocol',
+  remoteDesktop: 'Remote desktop',
+  remoteDesktopHint: 'Files are only available for SSH connections.',
+  sendCtrlAltDel: 'Send Ctrl+Alt+Del to the server',
+  rdpUser: 'user or DOMAIN\\user',
+  vncUser: 'most servers only need a password',
+  vncUnencrypted:
+    'VNC usually encrypts nothing but the password. Use a jump host if you do not trust the network.',
+  keyboard: 'Your keyboard',
+  automatic: 'Automatic',
 }
 
 export type MessageKey = keyof typeof en
@@ -455,6 +465,16 @@ const de: Record<MessageKey, string> = {
   warnGit: 'Sieht nach einem Git-Server ohne Shell aus.',
   warnForwards: 'Einige Port-Weiterleitungen können nicht importiert werden.',
   warnMatch: 'Match-Blöcke mit anderen Bedingungen als Hostnamen werden ausgelassen.',
+  protocol: 'Protokoll',
+  remoteDesktop: 'Remote-Desktop',
+  remoteDesktopHint: 'Dateien gibt es nur bei SSH-Verbindungen.',
+  sendCtrlAltDel: 'Strg+Alt+Entf an den Server senden',
+  rdpUser: 'Benutzer oder DOMÄNE\\Benutzer',
+  vncUser: 'meist reicht das Passwort',
+  vncUnencrypted:
+    'VNC verschlüsselt meist nur das Passwort. Nutze einen Jump-Host, wenn du dem Netzwerk nicht vertraust.',
+  keyboard: 'Deine Tastatur',
+  automatic: 'Automatisch',
 }
 
 const messages = { en, de }

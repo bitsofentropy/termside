@@ -1,4 +1,5 @@
-import { FolderTree, Server } from 'lucide-react'
+import { FolderTree, Monitor, Server } from 'lucide-react'
+import { isDesktop } from '../../../shared/types'
 import { useT } from '../lib/i18n'
 import { set, updateSettings, useStore } from '../lib/store'
 import { ConnectionList } from './ConnectionList'
@@ -8,6 +9,10 @@ export function Sidebar() {
   const t = useT()
   const view = useStore((s) => s.sidebarView)
   const active = useStore((s) => s.activeSession)
+  const desktop = useStore((s) => {
+    const session = s.sessions[active ?? '']
+    return !!session && isDesktop(session.profile)
+  })
   const { sidebarOpen, sidebarWidth } = useStore((s) => s.settings)
   if (!sidebarOpen) return null
 
@@ -45,6 +50,12 @@ export function Sidebar() {
       </div>
       {view === 'connections' ? (
         <ConnectionList />
+      ) : desktop ? (
+        <div className="empty">
+          <Monitor size={26} />
+          <strong>{t('remoteDesktop')}</strong>
+          <p>{t('remoteDesktopHint')}</p>
+        </div>
       ) : active ? (
         <FileTree key={active} sessionId={active} />
       ) : (

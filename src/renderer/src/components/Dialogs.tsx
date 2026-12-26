@@ -1,7 +1,16 @@
 import { Pencil } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { COLORS } from '../../../shared/colors'
-import type { AuthMethod, Profile, SecretsPatch } from '../../../shared/types'
+import { KEYBOARDS } from '../../../shared/keyboards'
+import {
+  type AuthMethod,
+  DEFAULT_PORTS,
+  isDesktop,
+  type Profile,
+  type Protocol,
+  protocolOf,
+  type SecretsPatch,
+} from '../../../shared/types'
 import { localProfile, openSession, profileLabel, shellLabel } from '../lib/actions'
 import { call } from '../lib/api'
 import { report } from '../lib/files'
@@ -298,7 +307,25 @@ function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean })
   const [draft, setDraft] = useState(profile)
   const [secrets, setSecrets] = useState<SecretsPatch>({})
   const patch = (value: Partial<Profile>) => setDraft((d) => ({ ...d, ...value }))
-  const valid = draft.host.trim() && draft.username.trim() && draft.port >= 1 && draft.port <= 65535
+  const protocol = protocolOf(draft)
+  const desktop = isDesktop(draft)
+  const language = useStore((s) => s.settings.language)
+  const keyboardNames = new Intl.DisplayNames([language], { type: 'language', languageDisplay: 'standard' })
+  const valid =
+    draft.host.trim() && (desktop || draft.username.trim()) && draft.port >= 1 && draft.port <= 65535
+
+  const setProtocol = (next: Protocol) => {
+    const isDefaultPort = draft.port === DEFAULT_PORTS[protocol]
+    patch({
+      protocol: next,
+      port: isDefaultPort ? DEFAULT_PORTS[next] : draft.port,
+      // "root" is only a suggestion for servers with SSH.
+      ...(next === 'ssh'
+        ? { username: draft.username || 'root' }
+        : { username: draft.username === 'root' ? '' : draft.username, auth: 'password' }),
+    })
+    setSecrets({})
+  }
 
   const save = async (connect: boolean) => {
     if (!valid) return
@@ -365,6 +392,21 @@ function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean })
         </>
       }
     >
+      {/* Saved connections keep their protocol, because others may use them as a jump host. */}
+      {isNew && (
+        <div className="field">
+          <span>{t('protocol')}</span>
+          <Choice<Protocol>
+            value={protocol}
+            options={[
+              ['ssh', 'SSH'],
+              ['rdp', 'RDP'],
+              ['vnc', 'VNC'],
+            ]}
+            onChange={setProtocol}
+          />
+        </div>
+      )}
       <div className="columns wide">
         <label className="field">
           <span>{t('host')}</span>
@@ -390,26 +432,31 @@ function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean })
         </label>
       </div>
       <label className="field">
-        <span>{t('user')}</span>
+        <span>
+          {t('user')} {desktop && <em>{t('optional')}</em>}
+        </span>
         <input
           name="username"
           spellCheck={false}
+          placeholder={protocol === 'rdp' ? t('rdpUser') : protocol === 'vnc' ? t('vncUser') : ''}
           value={draft.username}
           onChange={(event) => patch({ username: event.target.value })}
         />
       </label>
-      <div className="field">
-        <span>{t('authentication')}</span>
-        <Choice<AuthMethod>
-          value={draft.auth}
-          options={[
-            ['password', t('password')],
-            ['key', t('privateKey')],
-            ['agent', t('agent')],
-          ]}
-          onChange={(auth) => patch({ auth })}
-        />
-      </div>
+      {!desktop && (
+        <div className="field">
+          <span>{t('authentication')}</span>
+          <Choice<AuthMethod>
+            value={draft.auth}
+            options={[
+              ['password', t('password')],
+              ['key', t('privateKey')],
+              ['agent', t('agent')],
+            ]}
+            onChange={(auth) => patch({ auth })}
+          />
+        </div>
+      )}
       {draft.auth === 'password' && secretField('password', !!profile.hasPassword)}
       {draft.auth === 'key' && (
         <>
@@ -437,6 +484,23 @@ function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean })
           </label>
           {secretField('passphrase', !!profile.hasPassphrase)}
         </>
+      )}
+      {protocol === 'vnc' && !draft.jumpHostId && <small className="muted">{t('vncUnencrypted')}</small>}
+      {protocol === 'rdp' && (
+        <label className="field">
+          <span>{t('keyboard')}</span>
+          <select
+            value={draft.keyboard ?? ''}
+            onChange={(event) => patch({ keyboard: event.target.value || undefined })}
+          >
+            <option value="">{t('automatic')}</option>
+            {Object.keys(KEYBOARDS).map((key) => (
+              <option key={key} value={key}>
+                {keyboardNames.of(key)}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       <hr />
       <div className="columns">
@@ -472,7 +536,7 @@ function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean })
           >
             <option value="">{t('none')}</option>
             {profiles
-              .filter((p) => p.id !== draft.id)
+              .filter((p) => p.id !== draft.id && !isDesktop(p))
               .map((p) => (
                 <option key={p.id} value={p.id}>
                   {profileLabel(p)}

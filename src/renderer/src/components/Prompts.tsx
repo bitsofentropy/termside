@@ -90,7 +90,13 @@ function Prompt({ prompt }: { prompt: PromptRequest }) {
   }
 
   const label = (text: string) =>
-    text === 'Password' ? t('password') : text === 'Passphrase' ? t('passphrase') : text
+    text === 'Password'
+      ? t('password')
+      : text === 'Passphrase'
+        ? t('passphrase')
+        : text === 'User'
+          ? t('user')
+          : text
   return (
     <Modal
       title={

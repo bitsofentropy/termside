@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { isDesktop } from '../../../shared/types'
 import { closePanel, duplicateActive, editProfile, nextPanel, openLocal } from './actions'
 import { get, setFontSize, updateSettings, useStore } from './store'
 
@@ -42,7 +43,9 @@ export function useShortcuts(): void {
         nextPanel(event.shiftKey ? -1 : 1)
         return
       }
-      const step = zoomStep(event)
+      // Remote desktops have no text size of their own, so these keys belong to the server.
+      const profile = get().sessions[get().activeSession ?? '']?.profile
+      const step = profile && isDesktop(profile) ? 0 : zoomStep(event)
       if (step) {
         event.preventDefault()
         event.stopPropagation()

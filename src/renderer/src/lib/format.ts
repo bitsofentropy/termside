@@ -1,4 +1,5 @@
 import { hasControls, shellQuote } from '../../../shared/shell'
+import { DEFAULT_PORTS, type Profile, type Protocol } from '../../../shared/types'
 
 export function formatBytes(bytes: number, digits = 1): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
@@ -76,11 +77,18 @@ export function cdCommand(path: string, shell: 'posix' | 'powershell' | 'cmd'): 
  */
 export const cleanPaste = (text: string): string => text.replace(/[^\P{Cc}\t\r\n]/gu, '')
 
-/** Parses "user@host:port", "host" and "user@[::1]:port". */
-export function parseTarget(text: string): { username: string; host: string; port: number } | null {
-  const match = /^(?:ssh\s+)?(?:([^@\s]+)@)?(\[[^\]\s]+\]|[^:\s@]+)(?::(\d{1,5}))?$/.exec(text.trim())
-  if (!match?.[2]) return null
-  const port = Number(match[3] ?? 22)
+type Target = Required<Pick<Profile, 'protocol' | 'username' | 'host' | 'port'>>
+
+/** Parses "user@host:port", "host", "user@[::1]:port" and addresses such as "rdp://host". */
+export function parseTarget(text: string): Target | null {
+  const match =
+    /^(?:(ssh|rdp|vnc):\/\/|ssh\s+)?(?:([^@\s]+)@)?(\[[^\]\s]+\]|[^:\s@/]+)(?::(\d{1,5}))?\/?$/i.exec(
+      text.trim(),
+    )
+  if (!match?.[3]) return null
+  const protocol = (match[1]?.toLowerCase() ?? 'ssh') as Protocol
+  const port = Number(match[4] ?? DEFAULT_PORTS[protocol])
   if (port < 1 || port > 65535) return null
-  return { username: match[1] ?? 'root', host: match[2].replace(/^\[|\]$/g, ''), port }
+  const username = match[2] ?? (protocol === 'ssh' ? 'root' : '')
+  return { protocol, username, host: match[3].replace(/^\[|\]$/g, ''), port }
 }

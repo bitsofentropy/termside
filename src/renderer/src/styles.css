@@ -829,6 +829,26 @@ button:disabled {
   isolation: isolate;
 }
 
+.desktop-panel {
+  position: relative;
+  height: 100%;
+  background: var(--terminal);
+}
+
+.desktop-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.desktop-screen {
+  flex: none;
+  outline: none;
+}
+
 .terminal-connecting {
   position: absolute;
   inset: 0;

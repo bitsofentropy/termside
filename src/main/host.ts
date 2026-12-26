@@ -45,11 +45,16 @@ export interface Host {
   exec(command: string, input: string): Promise<{ code: number; stdout: Buffer; stderr: string }>
 }
 
-/** A host with a terminal. */
-export interface TerminalHost extends Host {
+/** Something that a tab shows. */
+export interface Connection {
+  readonly profile: Profile
   connect(): Promise<void>
+  close(error?: string): void
+}
+
+/** A host with a terminal. */
+export interface TerminalHost extends Host, Connection {
   write(data: string): void
   resize(cols: number, rows: number): void
   ack(bytes: number): void
-  close(error?: string): void
 }

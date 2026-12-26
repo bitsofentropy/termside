@@ -6,6 +6,7 @@ import {
   Check,
   Cpu,
   HardDrive,
+  Keyboard,
   MemoryStick,
   OctagonAlert,
   Timer,
@@ -13,8 +14,8 @@ import {
   X,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import type { Profile } from '../../../shared/types'
-import { openForwards, targetOf } from '../lib/actions'
+import { isDesktop, type Profile } from '../../../shared/types'
+import { openForwards, targetOf, terminals } from '../lib/actions'
 import { call } from '../lib/api'
 import { formatBytes, formatUptime } from '../lib/format'
 import { useT } from '../lib/i18n'
@@ -238,7 +239,19 @@ export function StatusBar() {
         </>
       )}
       <div className="status-actions">
-        {session && !session.profile.local && <Forwards profile={session.profile} />}
+        {session && isDesktop(session.profile) && session.status === 'connected' && (
+          <button
+            type="button"
+            className="status-button"
+            title={t('sendCtrlAltDel')}
+            onClick={() => terminals.get(session.id)?.sendCtrlAltDel?.()}
+          >
+            <Keyboard size={14} /> Ctrl+Alt+Del
+          </button>
+        )}
+        {session && !session.profile.local && !isDesktop(session.profile) && (
+          <Forwards profile={session.profile} />
+        )}
         <Transfers />
       </div>
     </footer>

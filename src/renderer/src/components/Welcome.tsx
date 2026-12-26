@@ -1,5 +1,5 @@
 import { ChevronDown, Plus, SquareTerminal } from 'lucide-react'
-import { editProfile, openLocal, openSession, profileLabel } from '../lib/actions'
+import { editProfile, openLocal, openSession, profileLabel, targetOf } from '../lib/actions'
 import { useT } from '../lib/i18n'
 import { shellItems } from '../lib/shell-menu'
 import { set, useStore } from '../lib/store'
@@ -21,9 +21,7 @@ export function Welcome() {
               </span>
               <span className="card-text">
                 <strong>{profileLabel(profile)}</strong>
-                <small>
-                  {profile.username}@{profile.host}
-                </small>
+                <small>{targetOf(profile)}</small>
               </span>
             </button>
           ))}

@@ -17,7 +17,7 @@ import {
   replaceFolder,
   Updater,
 } from '../src/main/updates'
-import { cdCommand, cleanPaste, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
+import { cdCommand, cleanPaste, parseCwd, parseDrivePath, parseTarget } from '../src/renderer/src/lib/format'
 import {
   ANSI_COLORS,
   APP_COLORS,
@@ -124,6 +124,31 @@ test('safeLocalName cannot leave the target folder', () => {
   expect(safeLocalName('con.txt', 'win32')).toBe('_con.txt')
   expect(safeLocalName('a:b?.', 'win32')).toBe('a_b__')
   expect(safeLocalName('normal file.txt', 'win32')).toBe('normal file.txt')
+})
+
+describe('quick connect', () => {
+  const target = (protocol: string, username: string, host: string, port: number) => ({
+    protocol,
+    username,
+    host,
+    port,
+  })
+
+  test.each([
+    ['web', target('ssh', 'root', 'web', 22)],
+    ['ssh me@web:2222', target('ssh', 'me', 'web', 2222)],
+    ['ssh://me@[::1]:2222/', target('ssh', 'me', '::1', 2222)],
+    ['rdp://office', target('rdp', '', 'office', 3389)],
+    ['RDP://WORK\\me@office:3390', target('rdp', 'WORK\\me', 'office', 3390)],
+    ['vnc://mac', target('vnc', '', 'mac', 5900)],
+    ['vnc://[fe80::1]:5901', target('vnc', '', 'fe80::1', 5901)],
+  ])('understands %s', (text, expected) => {
+    expect(parseTarget(text)).toEqual(expected)
+  })
+
+  test.each(['', 'rdp://', 'http://web', 'web:0', 'vnc://mac:70000', 'two words'])('refuses "%s"', (text) => {
+    expect(parseTarget(text)).toBeNull()
+  })
 })
 
 describe('profile store', () => {

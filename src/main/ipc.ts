@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { homedir, userInfo } from 'node:os'
 import { join, posix } from 'node:path'
+import { Worker } from 'node:worker_threads'
 import {
   app,
   type BrowserWindow,
@@ -14,14 +15,19 @@ import {
   safeStorage,
 } from 'electron'
 import type { IpcCalls, IpcEvents, IpcResult, IpcSends } from '../shared/ipc'
-import { hasLocalFiles, type Profile, type PromptAnswer } from '../shared/types'
+import { KEYBOARDS, keyboardLayout } from '../shared/keyboards'
+import { type DesktopSize, hasLocalFiles, type Profile, type PromptAnswer, protocolOf } from '../shared/types'
+import { Desktop, type DesktopEvents } from './desktop/desktop'
+import { RdpSession } from './desktop/rdp'
+import { VncSession } from './desktop/vnc'
 import { AppError, toAppError } from './errors'
-import type { TerminalHost } from './host'
+import type { Connection, TerminalHost } from './host'
 import { runAsAdministrator } from './local/elevated'
 import { toNative } from './local/local-files'
 import { LocalSession } from './local/local-session'
 import { listShells } from './local/shells'
 import { type Ask, agentSocket } from './ssh/auth'
+import type { SessionDeps } from './ssh/clients'
 import { type ImportEnv, importHosts, previewImport } from './ssh/config-import'
 import { ForwardManager } from './ssh/forwards'
 import { KnownHosts } from './ssh/known-hosts'
@@ -68,7 +74,8 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
     decrypt: (data) => safeStorage.decryptString(Buffer.from(data, 'base64')),
   })
   const knownHosts = new KnownHosts(join(dataDir, 'known-hosts.json'))
-  const sessions = new Map<string, TerminalHost>()
+  /** The connections of all tabs: terminals and remote desktops. */
+  const sessions = new Map<string, Connection>()
   const forwards = new ForwardManager(
     join(dataDir, 'forwards.json'),
     (profileId) => !!profiles.get(profileId),
@@ -103,8 +110,13 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
 
   // --- Sessions and transfers -----------------------------------------------------------
 
-  const need = (id: string): TerminalHost => {
+  const terminal = (id: string): TerminalHost | undefined => {
     const session = sessions.get(id)
+    return session instanceof Desktop ? undefined : (session as TerminalHost | undefined)
+  }
+
+  const need = (id: string): TerminalHost => {
+    const session = terminal(id)
     if (!session) throw new AppError('EFAIL', 'Not connected')
     return session
   }
@@ -117,51 +129,76 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
   /** Files that were downloaded for a drag, so that a drop inside the app can move them. */
   const dragged = new Map<string, { sessionId: string; path: string }>()
 
-  const connect = (id: string, profile: Profile, size: { cols: number; rows: number }) => {
+  const sessionDeps = (id: string, profile: Profile): SessionDeps => ({
+    knownHosts,
+    ask: (request) => {
+      // Offer to save a secret only if there is a place for it.
+      const canSave = canStoreSecrets() && !!profiles.get(profile.id)
+      return askFor(id)(
+        request.kind === 'fields' ? { ...request, canSave: canSave && request.canSave } : request,
+      )
+    },
+    findProfile: (profileId) => profiles.get(profileId),
+    secret: (profileId, key) => profiles.secret(profileId, key),
+    remember: (p, key, value) => {
+      if (profiles.get(p.id)) profiles.patchSecrets(p.id, { [key]: value })
+    },
+  })
+
+  /** Replaces the connection of a tab and reports the state of the new one. */
+  const open = (id: string, create: (onState: SessionEvents['state']) => Connection) => {
     sessions.get(id)?.close()
-    const events: SessionEvents = {
-      state: (state) => {
-        // Ignore the old connection if the tab was already reconnected.
-        if (sessions.get(id) !== session) return
-        if (state.status === 'closed') {
-          sessions.delete(id)
-          cancelPrompts(id)
-          if (session instanceof Session) void forwards.detach(session)
-        } else if (state.status === 'connected' && session instanceof Session) void forwards.attach(session)
-        emit('session:state', id, state)
-      },
-      data: (data) => emit('session:data', id, data),
-      cwd: (path) => emit('session:cwd', id, path),
-      stats: (stats) => emit('session:stats', id, stats),
-      info: (info) => emit('session:info', id, info),
-    }
-    const session: TerminalHost = profile.local
-      ? new LocalSession(profile, size, events, {
-          elevate: (args) =>
-            runAsAdministrator(process.execPath, app.isPackaged ? args : [app.getAppPath(), ...args]),
-        })
-      : new Session(
-          profile,
-          size,
-          {
-            knownHosts,
-            ask: (request) => {
-              // Offer to save a secret only if there is a place for it.
-              const canSave = canStoreSecrets() && !!profiles.get(profile.id)
-              return askFor(id)(
-                request.kind === 'fields' ? { ...request, canSave: canSave && request.canSave } : request,
-              )
-            },
-            findProfile: (profileId) => profiles.get(profileId),
-            secret: (profileId, key) => profiles.secret(profileId, key),
-            remember: (p, key, value) => {
-              if (profiles.get(p.id)) profiles.patchSecrets(p.id, { [key]: value })
-            },
-          },
-          events,
-        )
+    const session = create((state) => {
+      // Ignore the old connection if the tab was already reconnected.
+      if (sessions.get(id) !== session) return
+      if (state.status === 'closed') {
+        sessions.delete(id)
+        cancelPrompts(id)
+        if (session instanceof Session) void forwards.detach(session)
+      } else if (state.status === 'connected' && session instanceof Session) void forwards.attach(session)
+      emit('session:state', id, state)
+    })
     sessions.set(id, session)
     void session.connect()
+  }
+
+  const connect = (id: string, profile: Profile, size: { cols: number; rows: number }) =>
+    open(id, (state) => {
+      const events: SessionEvents = {
+        state,
+        data: (data) => emit('session:data', id, data),
+        cwd: (path) => emit('session:cwd', id, path),
+        stats: (stats) => emit('session:stats', id, stats),
+        info: (info) => emit('session:info', id, info),
+      }
+      if (!profile.local) return new Session(profile, size, sessionDeps(id, profile), events)
+      return new LocalSession(profile, size, events, {
+        elevate: (args) =>
+          runAsAdministrator(process.execPath, app.isPackaged ? args : [app.getAppPath(), ...args]),
+      })
+    })
+
+  const connectDesktop = (id: string, profile: Profile, size: DesktopSize) =>
+    open(id, (state) => {
+      const events: DesktopEvents = {
+        state,
+        data: (data) => emit('desktop:data', id, data),
+        frame: (frame) => emit('desktop:frame', id, frame),
+        cursor: (cursor) => emit('desktop:cursor', id, cursor),
+        clipboard: (text) => emit('desktop:clipboard', id, text),
+      }
+      const deps = sessionDeps(id, profile)
+      if (protocolOf(profile) === 'vnc') return new VncSession(profile, deps, events)
+      return new RdpSession(profile, size, deps, events, {
+        createWorker: () => new Worker(join(import.meta.dirname, 'rdp-worker.js')),
+        keyboardLayout:
+          KEYBOARDS[profile.keyboard ?? ''] ?? keyboardLayout(app.getPreferredSystemLanguages()[0] ?? ''),
+      })
+    })
+
+  const rdp = (id: string): RdpSession | undefined => {
+    const session = sessions.get(id)
+    return session instanceof RdpSession ? session : undefined
   }
 
   const upload = async (id: string, localPaths: string[], remoteDir: string) => {
@@ -261,6 +298,7 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
     },
 
     'session:connect': connect,
+    'desktop:connect': connectDesktop,
     'session:close': (id) => {
       const session = sessions.get(id)
       session?.close()
@@ -319,9 +357,17 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
   }
 
   const sends: Handlers<IpcSends> = {
-    'session:write': (id, data) => sessions.get(id)?.write(data),
-    'session:resize': (id, cols, rows) => sessions.get(id)?.resize(cols, rows),
-    'session:ack': (id, bytes) => sessions.get(id)?.ack(bytes),
+    'session:write': (id, data) => terminal(id)?.write(data),
+    'session:resize': (id, cols, rows) => terminal(id)?.resize(cols, rows),
+    'session:ack': (id, bytes) => terminal(id)?.ack(bytes),
+    'desktop:write': (id, data) => {
+      const session = sessions.get(id)
+      if (session instanceof VncSession) session.write(data)
+    },
+    'desktop:input': (id, inputs) => rdp(id)?.input(inputs),
+    'desktop:resize': (id, size) => rdp(id)?.resize(size),
+    'desktop:drawn': (id) => rdp(id)?.drawn(),
+    'desktop:clipboard': (id, text) => rdp(id)?.offerClipboard(text),
     'transfer:startDrag': (files) => {
       // Only files that this process prepared itself may leave the window.
       const [file] = files

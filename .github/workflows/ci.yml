@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y fish openssh-server xvfb
+      - run: sudo apt-get update && sudo apt-get install -y fish freerdp3-shadow-x11 openssh-server winpr3-utils xterm xvfb
       - run: npm ci
       - run: npx install-electron
       - run: npm run lint
