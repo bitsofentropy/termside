@@ -76,6 +76,18 @@ export function cdCommand(path: string, shell: 'posix' | 'powershell' | 'cmd'): 
  */
 export const cleanPaste = (text: string): string => text.replace(/[^\P{Cc}\t\r\n]/gu, '')
 
+/**
+ * What Ctrl or Alt with an arrow key sends on macOS to jump by words: Esc b and Esc f, as in other
+ * terminals there. zsh, the default shell of macOS, does not know the sequences of xterm (such as
+ * "\e[1;5D") and would insert their end as text.
+ */
+export function wordJump(
+  event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>,
+): string | undefined {
+  if (event.ctrlKey === event.altKey || event.shiftKey || event.metaKey) return
+  return event.key === 'ArrowLeft' ? '\x1bb' : event.key === 'ArrowRight' ? '\x1bf' : undefined
+}
+
 /** Parses "user@host:port", "host" and "user@[::1]:port". */
 export function parseTarget(text: string): { username: string; host: string; port: number } | null {
   const match = /^(?:ssh\s+)?(?:([^@\s]+)@)?(\[[^\]\s]+\]|[^:\s@]+)(?::(\d{1,5}))?$/.exec(text.trim())
