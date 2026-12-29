@@ -14,7 +14,6 @@ export interface DesktopEvents {
   data(data: Uint8Array): void
   frame(frame: DesktopFrame): void
   cursor(cursor: string): void
-  clipboard(text: string): void
 }
 
 export interface Login {

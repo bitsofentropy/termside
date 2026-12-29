@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Remote desktops: connections can use RDP or VNC instead of SSH. They open in tabs and splits, share the
-  text clipboard, and can run through an SSH jump host
+- Remote desktops: connections can use RDP or VNC instead of SSH. They open in tabs and splits, and can
+  run through an SSH jump host
+- Copy and paste between this computer and remote desktops: texts, and with RDP also pictures and files
 - Quick connect accepts addresses such as `rdp://user@host` and `vnc://host`
 
 ## 0.2.1

@@ -10,7 +10,7 @@ import {
 } from '../../../shared/types'
 import { ApiError, call, on, send } from './api'
 import { dropTree, getTree, navigate, navigateTo, refresh, report } from './files'
-import { basename, cdCommand, parseTarget } from './format'
+import { basename, cdCommand, formatBytes, parseTarget } from './format'
 import { t } from './i18n'
 import { confirm, get, set, toast, updateSession } from './store'
 import { rememberWorkspace, restoreWorkspace } from './workspace'
@@ -329,6 +329,16 @@ async function init(): Promise<void> {
   on('forwards:update', (profileId, forwards) =>
     set((s) => ({ forwards: { ...s.forwards, [profileId]: forwards } })),
   )
+  on('desktop:files', (id, { state, label, size, error }) => {
+    if (state === 'ready') toast(t('filesReady', label))
+    else if (state === 'failed') toast(`${t('filesFailed')}: ${error}`, 'error')
+    else {
+      toast(t('filesCopied', label, formatBytes(size)), 'info', {
+        label: t('downloadUpdate'),
+        run: () => void call('desktop:fetchFiles', id).catch(report),
+      })
+    }
+  })
   on('transfer:update', (transfer) => {
     set((s) => ({
       transfers: s.transfers.some((x) => x.id === transfer.id)

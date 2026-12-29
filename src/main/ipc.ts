@@ -36,6 +36,7 @@ import { Session, type SessionEvents } from './ssh/session'
 import { SshConfig } from './ssh/ssh-config'
 import { TransferManager } from './ssh/transfers'
 import { ProfileStore } from './store'
+import { systemClipboard } from './system-clipboard'
 import { createTempFolder } from './temp'
 import { findInstallation, LATEST_RELEASE, Updater } from './updates'
 
@@ -185,11 +186,14 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
         data: (data) => emit('desktop:data', id, data),
         frame: (frame) => emit('desktop:frame', id, frame),
         cursor: (cursor) => emit('desktop:cursor', id, cursor),
-        clipboard: (text) => emit('desktop:clipboard', id, text),
       }
       const deps = sessionDeps(id, profile)
       if (protocolOf(profile) === 'vnc') return new VncSession(profile, deps, events)
       return new RdpSession(profile, size, deps, events, {
+        clipboard: systemClipboard,
+        createFolder: createTempFolder,
+        transfer: (transfer) => emit('transfer:update', { ...transfer, sessionId: id }),
+        files: (files) => emit('desktop:files', id, files),
         createWorker: () => new Worker(join(import.meta.dirname, 'rdp-worker.js')),
         keyboardLayout:
           KEYBOARDS[profile.keyboard ?? ''] ?? keyboardLayout(app.getPreferredSystemLanguages()[0] ?? ''),
@@ -299,6 +303,7 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
 
     'session:connect': connect,
     'desktop:connect': connectDesktop,
+    'desktop:fetchFiles': (id) => rdp(id)?.clipboard.fetchFiles(),
     'session:close': (id) => {
       const session = sessions.get(id)
       session?.close()
@@ -353,7 +358,12 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
       })
       return local
     },
-    'transfer:cancel': (id) => transfers.cancel(id),
+    'transfer:cancel': (id) => {
+      transfers.cancel(id)
+      for (const session of sessions.values()) {
+        if (session instanceof RdpSession) session.clipboard.cancel(id)
+      }
+    },
   }
 
   const sends: Handlers<IpcSends> = {
@@ -367,7 +377,7 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
     'desktop:input': (id, inputs) => rdp(id)?.input(inputs),
     'desktop:resize': (id, size) => rdp(id)?.resize(size),
     'desktop:drawn': (id) => rdp(id)?.drawn(),
-    'desktop:clipboard': (id, text) => rdp(id)?.offerClipboard(text),
+    'desktop:focus': (id, focused) => rdp(id)?.clipboard.setFocus(focused),
     'transfer:startDrag': (files) => {
       // Only files that this process prepared itself may leave the window.
       const [file] = files

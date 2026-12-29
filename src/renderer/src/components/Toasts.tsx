@@ -39,6 +39,18 @@ export function Toasts() {
         <div key={toast.id} className={`toast ${toast.tone}`}>
           {toast.tone === 'error' ? <CircleAlert size={15} /> : <Info size={15} />}
           <span>{toast.text}</span>
+          {toast.action && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                toast.action?.run()
+                dismissToast(toast.id)
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button
             type="button"
             className="icon-button small"

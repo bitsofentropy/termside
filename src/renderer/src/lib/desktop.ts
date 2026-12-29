@@ -4,8 +4,6 @@ import { call } from './api'
 /** Shows a remote desktop inside of an element, from its connection until it is closed. */
 export interface DesktopView {
   focus(): void
-  /** Offers a text of this computer to the server. */
-  offerClipboard(text: string): void
   sendCtrlAltDel(): void
   dispose(): void
 }
@@ -25,6 +23,8 @@ export function desktopSize(element: HTMLElement): DesktopSize {
 }
 
 /**
+ * For VNC, which only knows texts. The main process does the same for RDP.
+ *
  * Keeps the clipboards of this computer and of the server equal, as long as the desktop has the focus.
  * A server in the background must not read or replace what the user copies elsewhere.
  */

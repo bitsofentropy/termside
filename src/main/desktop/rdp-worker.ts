@@ -244,6 +244,7 @@ Object.assign(globalThis, {
 // --- The client -------------------------------------------------------------------------------------
 
 const TEXT = 'text/plain'
+const IMAGE = 'image/png'
 /** The kinds of errors that mean that the user name or the password is wrong. */
 const DENIED = [1, 2]
 
@@ -252,7 +253,8 @@ await rdp.init('error')
 const { Backend } = rdp
 const screen = new Screen()
 let session: Awaited<ReturnType<InstanceType<typeof Backend.SessionBuilder>['connect']>> | undefined
-let clipboard = ''
+/** What was copied last on this computer. */
+let offered: Extract<ToWorker, { type: 'offer' | 'offerFiles' }> | undefined
 let size = { width: 0, height: 0, scale: 1 }
 
 function describe(error: unknown): FromWorker {
@@ -263,10 +265,37 @@ function describe(error: unknown): FromWorker {
   return { type: 'closed', error: text, denied: DENIED.includes(kind.call(error)) }
 }
 
+type Extension = Parameters<NonNullable<typeof session>['invokeExtension']>[0]
+
+function invoke(extension: Extension): void {
+  try {
+    session?.invokeExtension(extension)
+  } catch {
+    // The session is ending, or the server does not share files.
+  }
+}
+
 function sendClipboard(): void {
+  if (offered?.type === 'offerFiles') {
+    invoke(rdp.initiateFileCopy(offered.files))
+    return
+  }
   const data = new Backend.ClipboardData()
-  if (clipboard) data.addText(TEXT, clipboard)
+  if (offered?.text) data.addText(TEXT, offered.text)
+  if (offered?.image) data.addBinary(IMAGE, offered.image)
   void session?.onClipboardPaste(data).catch(() => {}) // the session is ending
+}
+
+function receiveClipboard(data: InstanceType<typeof Backend.ClipboardData>): void {
+  const items = new Map(data.items().map((item) => [item.mimeType(), item.value()]))
+  const text = items.get(TEXT)
+  const image = items.get(IMAGE)
+  if (!text && !image) return
+  send({
+    type: 'copied',
+    text: text ? String(text) : undefined,
+    image: image instanceof Uint8Array ? new Uint8Array(image) : undefined,
+  })
 }
 
 async function start(message: Extract<ToWorker, { type: 'start' }>): Promise<void> {
@@ -284,11 +313,22 @@ async function start(message: Extract<ToWorker, { type: 'start' }>): Promise<voi
       send({ type: 'cursor', cursor })
     })
     .canvasResizedCallback(() => {})
-    .remoteClipboardChangedCallback((data: InstanceType<typeof Backend.ClipboardData>) => {
-      const text = data.items().find((item) => item.mimeType() === TEXT)
-      if (text) send({ type: 'clipboard', text: String(text.value()) })
-    })
+    .remoteClipboardChangedCallback(receiveClipboard)
     .forceClipboardUpdateCallback(sendClipboard)
+    .extension(rdp.filesAvailableCallback((files, lock) => send({ type: 'copiedFiles', files, lock })))
+    .extension(rdp.lockCallback((id) => send({ type: 'lock', id })))
+    .extension(rdp.unlockCallback((id) => send({ type: 'unlock', id })))
+    .extension(rdp.locksExpiredCallback((ids) => send({ type: 'locksExpired', ids: [...ids] })))
+    .extension(
+      rdp.fileContentsRequestCallback(({ streamId: stream, index, flags, position, size, dataId }) =>
+        send({ type: 'contentsRequest', request: { stream, index, flags, position, size, dataId } }),
+      ),
+    )
+    .extension(
+      rdp.fileContentsResponseCallback(({ streamId: stream, isError, data }) =>
+        send({ type: 'contents', stream, data: isError ? undefined : new Uint8Array(data) }),
+      ),
+    )
     .extension(rdp.credentialsCallback(() => message.credentials))
     .extension(rdp.displayControl(true))
     .extension(rdp.colorDepth(32))
@@ -303,7 +343,7 @@ async function start(message: Extract<ToWorker, { type: 'start' }>): Promise<voi
       screen.height = actual.height
     }
     send({ type: 'connected' })
-    if (clipboard) sendClipboard()
+    if (offered) sendClipboard()
     const end = await session.run()
     send({ type: 'closed', error: end.reason() })
   } catch (error) {
@@ -328,10 +368,22 @@ parentPort?.on('message', (message: ToWorker) => {
     case 'drawn':
       screen.drawn()
       break
-    case 'clipboard':
-      clipboard = message.text
+    case 'offer':
+    case 'offerFiles':
+      offered = message
       sendClipboard()
       break
+    case 'requestContents': {
+      const { stream, index, flags, position, size, dataId } = message.request
+      const request = { stream_id: stream, file_index: index, flags, position, size, clip_data_id: dataId }
+      invoke(rdp.requestFileContents(request))
+      break
+    }
+    case 'contents': {
+      const { stream, data } = message
+      invoke(rdp.submitFileContents({ stream_id: stream, is_error: !data, data: data ?? new Uint8Array() }))
+      break
+    }
     case 'resize':
       size = message.size
       session?.resize(size.width, size.height, Math.round(size.scale * 100))

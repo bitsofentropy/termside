@@ -44,6 +44,8 @@ const MODIFIERS: [number, string][] = [
 
 export interface VncView extends DesktopView {
   receive(data: Uint8Array): void
+  /** Offers a text of this computer to the server. */
+  offerClipboard(text: string): void
 }
 
 /** The main process has signed in already, so the viewer never asks for a password. */

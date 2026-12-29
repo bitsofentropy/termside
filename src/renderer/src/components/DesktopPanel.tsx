@@ -15,7 +15,7 @@ function createDesktop(host: HTMLElement, sessionId: string, isActive: () => boo
   let view: DesktopView | undefined
   let vnc: VncView | undefined
   let createVncView: typeof import('../lib/vnc-view').createVncView | undefined
-  const clipboard = syncClipboard(host, (text) => view?.offerClipboard(text))
+  const clipboard = syncClipboard(host, (text) => vnc?.offerClipboard(text))
 
   const clear = () => {
     view?.dispose()
@@ -44,9 +44,6 @@ function createDesktop(host: HTMLElement, sessionId: string, isActive: () => boo
   const offs = [
     on('desktop:data', (id, data) => {
       if (id === sessionId) vnc?.receive(data)
-    }),
-    on('desktop:clipboard', (id, text) => {
-      if (id === sessionId) clipboard.receive(text)
     }),
     on('session:state', (id, { status }) => {
       if (id !== sessionId) return

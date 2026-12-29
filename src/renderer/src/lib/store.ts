@@ -72,6 +72,12 @@ export interface Toast {
   id: number
   text: string
   tone: 'info' | 'error'
+  action?: ToastAction
+}
+
+interface ToastAction {
+  label: string
+  run(): void
 }
 
 interface State {
@@ -158,10 +164,10 @@ export function updateSession(id: string, patch: Partial<SessionView>): void {
 }
 
 let toastId = 0
-export function toast(text: string, tone: Toast['tone'] = 'info'): void {
+export function toast(text: string, tone: Toast['tone'] = 'info', action?: ToastAction): void {
   const id = ++toastId
-  set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone }] }))
-  setTimeout(() => dismissToast(id), tone === 'error' ? 8000 : 4000)
+  set((s) => ({ toasts: [...s.toasts.slice(-3), { id, text, tone, action }] }))
+  setTimeout(() => dismissToast(id), action ? 15_000 : tone === 'error' ? 8000 : 4000)
 }
 
 export const dismissToast = (id: number) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) }))

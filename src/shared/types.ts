@@ -209,6 +209,15 @@ export interface Transfer {
   remoteDir?: string
 }
 
+/** Files that were copied on a remote desktop. */
+export interface RemoteFiles {
+  /** Offered files are too large to download them unasked. Ready ones can be pasted on this computer. */
+  state: 'offered' | 'ready' | 'failed'
+  label: string
+  size: number
+  error?: string
+}
+
 export type PromptRequest = { id: string; title: string } & (
   | {
       kind: 'hostkey'

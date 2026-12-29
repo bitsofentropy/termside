@@ -4,8 +4,10 @@ import type { DesktopInput, DesktopSize, Profile } from '../../shared/types'
 import { AppError } from '../errors'
 import type { SessionDeps } from '../ssh/clients'
 import { Denied, Desktop, type DesktopEvents } from './desktop'
+import { RdpClipboard, type RdpClipboardOptions } from './rdp-clipboard'
 import type { FromWorker, ToWorker } from './rdp-protocol'
 import { read } from './read'
+import { correctXrdp } from './xrdp'
 
 /** How long the server may take to end the session properly. */
 const GOODBYE_TIME = 500
@@ -18,7 +20,7 @@ const REFUSALS: Record<number, string> = {
   5: 'The server requires Network Level Authentication',
 }
 
-export interface RdpOptions {
+export interface RdpOptions extends RdpClipboardOptions {
   createWorker(): Worker
   /** A Windows input locale identifier. */
   keyboardLayout: number
@@ -36,6 +38,7 @@ export class RdpSession extends Desktop {
   private worker?: Worker
   private stream?: Duplex
   private connected = false
+  readonly clipboard: RdpClipboard
   /** Ends the waiting for a proper goodbye. */
   private finish?: () => void
 
@@ -47,6 +50,7 @@ export class RdpSession extends Desktop {
     private readonly options: RdpOptions,
   ) {
     super(profile, deps, on)
+    this.clipboard = new RdpClipboard((message) => this.send(message), options)
   }
 
   private send(message: ToWorker): void {
@@ -83,8 +87,8 @@ export class RdpSession extends Desktop {
             case 'cursor':
               this.on.cursor(message.cursor)
               break
-            case 'clipboard':
-              this.on.clipboard(message.text)
+            default:
+              this.clipboard.receive(message)
           }
         })
         this.send({
@@ -125,7 +129,7 @@ export class RdpSession extends Desktop {
     const socket = await this.secure(stream)
     this.stream = socket
     this.send({ type: 'secured', response, certificates: [socket.getPeerCertificate().raw] })
-    socket.on('data', (data) => this.send({ type: 'data', data }))
+    socket.on('data', (data) => this.send({ type: 'data', data: correctXrdp(data) }))
     // The client knows best why the server ended the session.
     socket.on('close', () => {
       this.send({ type: 'end' })
@@ -146,12 +150,9 @@ export class RdpSession extends Desktop {
     this.send({ type: 'drawn' })
   }
 
-  offerClipboard(text: string): void {
-    this.send({ type: 'clipboard', text })
-  }
-
   protected shutdown(release: () => void): void {
     const { worker } = this
+    this.clipboard.close()
     const finish = () => {
       clearTimeout(timer)
       this.finish = undefined

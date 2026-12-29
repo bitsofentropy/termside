@@ -9,6 +9,7 @@ import type {
   Profile,
   PromptAnswer,
   PromptRequest,
+  RemoteFiles,
   SaveRequest,
   SecretsPatch,
   ServerInfo,
@@ -52,6 +53,8 @@ export interface IpcCalls {
   'session:connect': (id: string, profile: Profile, size: { cols: number; rows: number }) => void
   /** Opens a remote desktop. It reports its state like other sessions. */
   'desktop:connect': (id: string, profile: Profile, size: DesktopSize) => void
+  /** RDP: downloads the files that were copied on the server, and puts them into the clipboard. */
+  'desktop:fetchFiles': (id: string) => void
   /** Also for remote desktops. */
   'session:close': (id: string) => void
 
@@ -90,8 +93,8 @@ export interface IpcSends {
   'desktop:resize': (id: string, size: DesktopSize) => void
   /** Flow control of RDP: the last frame was drawn. */
   'desktop:drawn': (id: string) => void
-  /** RDP: offers a text of this computer to the server. */
-  'desktop:clipboard': (id: string, text: string) => void
+  /** RDP: the clipboard is only shared while the desktop has the focus. */
+  'desktop:focus': (id: string, focused: boolean) => void
   'transfer:startDrag': (localPaths: string[]) => void
   'prompt:answer': (promptId: string, answer: PromptAnswer) => void
 }
@@ -108,8 +111,8 @@ export interface IpcEvents {
   'desktop:frame': (id: string, frame: DesktopFrame) => void
   /** RDP: a mouse pointer as a value for CSS. */
   'desktop:cursor': (id: string, cursor: string) => void
-  /** RDP: a text was copied on the server. */
-  'desktop:clipboard': (id: string, text: string) => void
+  /** RDP: files were copied on the server. */
+  'desktop:files': (id: string, files: RemoteFiles) => void
   'forwards:update': (profileId: string, forwards: ForwardView[]) => void
   'transfer:update': (transfer: Transfer) => void
   'update:progress': (percent: number) => void

@@ -39,6 +39,9 @@ electron-vite.
   - `vnc.ts` – signs in to a VNC server, then passes the messages on to noVNC in the renderer
   - `rdp.ts`, `rdp-worker.ts` – runs IronRDP (WebAssembly for browsers) in a worker thread that imitates the
     needed parts of a browser. The renderer only gets pixels and sends mouse and keys.
+  - `rdp-clipboard.ts`, `clipboard-sync.ts`, `shared-files.ts` – copy and paste with RDP: when the clipboard may be
+    shared, and files in both directions. The renderer only tells whether the desktop has the focus.
+  - `xrdp.ts` – corrects messages of xrdp that IronRDP does not understand
 - `src/main/host.ts` – what servers and this computer have in common: a terminal, files, commands
 - `src/main/local` – local terminals. `shells.ts` finds the shells, `elevated.ts` runs them as
   administrator in a second process, `shell-files.ts` manages the files of WSL with commands.
@@ -49,6 +52,7 @@ electron-vite.
 - `src/main/store.ts` – saved connections and encrypted secrets
 - `src/main/updates.ts` – finds newer releases on GitHub, and installs them on Windows and macOS. The names of
   the files in `electron-builder.yml` must stay the same, or installed apps do not find them.
+- `src/main/system-clipboard.ts` – texts, pictures and files in the clipboard of this computer
 - `src/main/temp.ts` – temporary folders, removed when the app quits
 - `src/preload` – minimal bridge, no logic
 - `src/renderer/src/lib` – state (`store.ts`, `files.ts`), actions, translations, theme

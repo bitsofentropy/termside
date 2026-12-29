@@ -51,7 +51,6 @@ function observe(answers: PromptAnswer[] = [], overrides: Partial<SessionDeps> =
   const requests: Request[] = []
   const data: Uint8Array[] = []
   const frames: DesktopFrame[] = []
-  const texts: string[] = []
   const remember = vi.fn()
   const deps: SessionDeps = {
     knownHosts: new KnownHosts(join(dir, `known-${Math.random()}.json`)),
@@ -69,7 +68,6 @@ function observe(answers: PromptAnswer[] = [], overrides: Partial<SessionDeps> =
     data: (chunk) => data.push(chunk),
     frame: (frame) => frames.push(frame),
     cursor: () => {},
-    clipboard: (text) => texts.push(text),
   }
   return {
     deps,
@@ -77,7 +75,6 @@ function observe(answers: PromptAnswer[] = [], overrides: Partial<SessionDeps> =
     states,
     requests,
     frames,
-    texts,
     remember,
     received: () => Buffer.concat(data).toString('latin1'),
     status: () => states.at(-1)?.status,
@@ -248,6 +245,10 @@ describe('RDP', () => {
     run(
       new RdpSession(target, { width: 1024, height: 768, scale: 1 }, seen.deps, seen.events, {
         createWorker,
+        clipboard: { read: async () => ({}), write: async () => {} },
+        createFolder: () => mkdtempSync(join(dir, 'files-')),
+        transfer: () => {},
+        files: () => {},
         keyboardLayout: 0x409,
       }),
     )

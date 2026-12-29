@@ -129,7 +129,10 @@ export function createRdpView(host: HTMLElement, sessionId: string): DesktopView
   canvas.addEventListener('blur', () => {
     locksKnown = false
     input({ type: 'release' })
+    send('desktop:focus', sessionId, false)
   })
+  // The main process shares the clipboard as long as the desktop has the focus.
+  canvas.addEventListener('focus', () => send('desktop:focus', sessionId, true))
 
   // --- Size ---
 
@@ -148,7 +151,6 @@ export function createRdpView(host: HTMLElement, sessionId: string): DesktopView
 
   return {
     focus: () => canvas.focus(),
-    offerClipboard: (text) => send('desktop:clipboard', sessionId, text),
     sendCtrlAltDel() {
       const keys = ['ControlLeft', 'AltLeft', 'Delete'].map((key) => SCANCODES[key] as number)
       input(
@@ -160,6 +162,7 @@ export function createRdpView(host: HTMLElement, sessionId: string): DesktopView
       clearTimeout(timer)
       observer.disconnect()
       for (const off of offs) off()
+      send('desktop:focus', sessionId, false)
       canvas.remove()
     },
   }

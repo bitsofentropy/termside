@@ -29,8 +29,8 @@ platform, and nothing has to be installed on your servers.
 - **Restored workspace** – tabs, splits and open files come back after a restart. Hidden tabs connect
   when you open them.
 - **Local terminals** – a shell on your own computer, with the same file tree, editor and stats.
-- **Remote desktops** – RDP and VNC in the same tabs and splits, also through an SSH jump host, with a shared
-  text clipboard.
+- **Remote desktops** – RDP and VNC in the same tabs and splits, also through an SSH jump host. With RDP,
+  you can copy and paste texts, pictures and files in both directions, with VNC texts.
 - **Import** – takes over the hosts of your `~/.ssh/config`, including jump hosts and port forwards.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
   two-factor prompts and jump hosts.
@@ -122,7 +122,10 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 - **VNC** supports servers without a password, with a VNC password, with TLS and a certificate (VeNCrypt), and
   macOS with the user of the Mac. Most servers encrypt only the password: use a jump host in networks that you
   do not trust.
-- **The clipboard** is shared with a remote desktop while it has the focus, so its server can read what you copied.
+- **The clipboard** is shared with a remote desktop while it has the focus, so its server can read what you
+  copied, including files. Files that you copy on an RDP server are downloaded at once up to 50 MB, and after a
+  click if they are larger. They stay in a temporary folder until you quit Termside. xrdp does not
+  accept folders and pictures from your computer.
 - **Importing `~/.ssh/config`** copies the hosts once, later changes are not followed. `Include`,
   wildcards and `Match host` work as in OpenSSH. `ProxyCommand` is not supported, except for the
   common `ssh -W %h:%p jumphost`.
