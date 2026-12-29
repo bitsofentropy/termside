@@ -23,7 +23,7 @@ import { hasControls, shellQuote } from '../../../shared/shell'
 import { duplicateActive, setCwd, type TerminalParams, terminals } from '../lib/actions'
 import { call, on, send } from '../lib/api'
 import { isLocal, report, upload } from '../lib/files'
-import { cleanPaste, parseCwd, parseDrivePath } from '../lib/format'
+import { cleanPaste, parseCwd, parseDrivePath, wordJump } from '../lib/format'
 import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
@@ -83,6 +83,14 @@ function createTerminal(
 
   term.attachCustomKeyEventHandler((event) => {
     if (event.type !== 'keydown') return true
+    // Full-screen programs such as vim know the usual sequences, and Esc would change their mode.
+    const jump =
+      get().platform === 'darwin' && term.buffer.active.type === 'normal' ? wordJump(event) : undefined
+    if (jump) {
+      event.preventDefault()
+      term.input(jump)
+      return false
+    }
     const action = matches(event, 'c')
       ? copy
       : matches(event, 'v')

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- On macOS, Ctrl or Alt (⌥) with the left and right arrow keys jumps by words in the shell, instead of
+  inserting `;5D` or `;3D`
+
 ## 0.2.1
 
 This version fixes security problems. Please update.

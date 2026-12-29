@@ -17,7 +17,7 @@ import {
   replaceFolder,
   Updater,
 } from '../src/main/updates'
-import { cdCommand, cleanPaste, parseCwd, parseDrivePath } from '../src/renderer/src/lib/format'
+import { cdCommand, cleanPaste, parseCwd, parseDrivePath, wordJump } from '../src/renderer/src/lib/format'
 import {
   ANSI_COLORS,
   APP_COLORS,
@@ -187,6 +187,26 @@ test('reads the directory that a shell reports', () => {
 test('pasted text cannot end the paste by itself', () => {
   expect(cleanPaste('echo\x1b[201~; id\r\x03\x9b')).toBe('echo[201~; id\r')
   expect(cleanPaste('a\tb\r\nc\n – ü 😀')).toBe('a\tb\r\nc\n – ü 😀')
+})
+
+test('jumps by words with Ctrl or Alt and an arrow key', () => {
+  const press = (key: string, ...modifiers: string[]) =>
+    wordJump({
+      key,
+      ctrlKey: modifiers.includes('ctrl'),
+      altKey: modifiers.includes('alt'),
+      shiftKey: modifiers.includes('shift'),
+      metaKey: modifiers.includes('meta'),
+    })
+  for (const modifier of ['ctrl', 'alt']) {
+    expect(press('ArrowLeft', modifier)).toBe('\x1bb')
+    expect(press('ArrowRight', modifier)).toBe('\x1bf')
+    expect(press('ArrowUp', modifier)).toBeUndefined()
+    expect(press('ArrowLeft', modifier, 'shift')).toBeUndefined()
+  }
+  expect(press('ArrowLeft')).toBeUndefined()
+  expect(press('ArrowLeft', 'meta')).toBeUndefined()
+  expect(press('ArrowLeft', 'ctrl', 'alt')).toBeUndefined()
 })
 
 test('changes the directory in every shell', () => {
