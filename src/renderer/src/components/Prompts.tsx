@@ -1,4 +1,4 @@
-import { KeyRound, ShieldAlert, ShieldQuestion } from 'lucide-react'
+import { Fingerprint, KeyRound, ShieldAlert, ShieldQuestion } from 'lucide-react'
 import { useState } from 'react'
 import type { PromptAnswer, PromptRequest } from '../../../shared/types'
 import { send } from '../lib/api'
@@ -85,6 +85,22 @@ function Prompt({ prompt }: { prompt: PromptRequest }) {
         <p>
           {t('overwriteText', prompt.names.slice(0, 8).join(', ') + (prompt.names.length > 8 ? ' …' : ''))}
         </p>
+      </Modal>
+    )
+  }
+
+  if (prompt.kind === 'touch') {
+    return (
+      <Modal
+        title={
+          <>
+            <Fingerprint size={18} /> {t('touchKey')}
+          </>
+        }
+        onClose={cancel}
+        actions={cancelButton}
+      >
+        <p>{t('touchKeyText', prompt.title)}</p>
       </Modal>
     )
   }

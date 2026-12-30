@@ -4,9 +4,20 @@ import { join } from 'node:path'
 import ssh2, { type AnyAuthMethod, type AuthHandlerMiddleware } from 'ssh2'
 import type { Profile, ProfileSecrets, PromptAnswer, PromptRequest } from '../../shared/types'
 import { AppError } from '../errors'
+import {
+  isSecurityKeyFile,
+  parseSecurityKey,
+  SecurityKeyFileAgent,
+  type SecurityKeyPrompts,
+  SystemAgent,
+} from './security-key'
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
-export type Ask = (request: DistributiveOmit<PromptRequest, 'id'>) => Promise<PromptAnswer>
+/** Resolves with `null` as soon as `obsolete` is aborted. */
+export type Ask = (
+  request: DistributiveOmit<PromptRequest, 'id'>,
+  obsolete?: AbortSignal,
+) => Promise<PromptAnswer>
 
 export interface AuthContext {
   profile: Profile
@@ -27,7 +38,22 @@ export function agentSocket(): string | undefined {
   return process.platform === 'win32' ? '\\\\.\\pipe\\openssh-ssh-agent' : undefined
 }
 
-async function loadKey(ctx: AuthContext): Promise<{ key: Buffer; passphrase?: string }> {
+function securityKeyPrompts(ctx: AuthContext, keyName: string): SecurityKeyPrompts {
+  return {
+    pin: async () => {
+      const answer = await ctx.ask({
+        kind: 'fields',
+        title: keyName,
+        fields: [{ label: 'PIN', secret: true }],
+      })
+      return answer?.values[0] || null
+    },
+    touch: (done) => ctx.ask({ kind: 'touch', title: `${ctx.profile.username}@${ctx.profile.host}` }, done),
+  }
+}
+
+async function loadKey(ctx: AuthContext): Promise<AnyAuthMethod> {
+  const { username } = ctx.profile
   const path = expandHome(ctx.profile.privateKeyPath || join('~', '.ssh', 'id_ed25519'))
   let key: Buffer
   try {
@@ -36,13 +62,18 @@ async function loadKey(ctx: AuthContext): Promise<{ key: Buffer; passphrase?: st
     throw new AppError('EFAIL', `Cannot read private key ${path}: ${(error as Error).message}`)
   }
 
+  const onDevice = isSecurityKeyFile(key)
   let passphrase = ctx.secret('passphrase')
   let save = false
   for (let attempt = 0; ; attempt++) {
-    const parsed = ssh2.utils.parseKey(key, passphrase)
+    const parsed = onDevice ? parseSecurityKey(key, passphrase) : ssh2.utils.parseKey(key, passphrase)
     if (!(parsed instanceof Error)) {
       if (save && passphrase) ctx.remember('passphrase', passphrase)
-      return { key, passphrase }
+      if ('serialized' in parsed) {
+        const agent = new SecurityKeyFileAgent(parsed, securityKeyPrompts(ctx, path))
+        return { type: 'agent', username, agent }
+      }
+      return { type: 'publickey', username, key, passphrase }
     }
     const encrypted = /passphrase|decrypt|encrypted|integrity/i.test(parsed.message)
     if (!encrypted || attempt >= MAX_PASSWORD_PROMPTS) {
@@ -105,10 +136,10 @@ export function createAuthHandler(
       const method = firstMethod
       firstMethod = null
       if (allowed('publickey')) {
-        if (method === 'key') return { type: 'publickey', username, ...(await loadKey(ctx)) }
-        const agent = agentSocket()
-        if (!agent) throw new AppError('EFAIL', 'No SSH agent is running')
-        return { type: 'agent', username, agent }
+        if (method === 'key') return loadKey(ctx)
+        const socket = agentSocket()
+        if (!socket) throw new AppError('EFAIL', 'No SSH agent is running')
+        return { type: 'agent', username, agent: new SystemAgent(socket, securityKeyPrompts(ctx, target)) }
       }
     }
     if (allowed('password')) {

@@ -5,7 +5,7 @@ import { COLORS } from '../../shared/colors'
 import type { Forward, ImportHost, Profile } from '../../shared/types'
 import type { ConfigEnv, ResolvedHost, SshConfig } from './ssh-config'
 
-const DEFAULT_KEYS = ['id_ed25519', 'id_ecdsa', 'id_rsa']
+const DEFAULT_KEYS = ['id_ed25519', 'id_ecdsa', 'id_rsa', 'id_ed25519_sk', 'id_ecdsa_sk']
 
 export interface ImportEnv extends ConfigEnv {
   hasAgent: boolean

@@ -434,6 +434,7 @@ function ProfileDialog({ profile, isNew }: { profile: Profile; isNew: boolean })
                 {t('browse')}
               </button>
             </div>
+            <small className="muted">{t('securityKeyHint')}</small>
           </label>
           {secretField('passphrase', !!profile.hasPassphrase)}
         </>

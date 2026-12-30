@@ -31,7 +31,7 @@ platform, and nothing has to be installed on your servers.
 - **Local terminals** – a shell on your own computer, with the same file tree, editor and stats.
 - **Import** – takes over the hosts of your `~/.ssh/config`, including jump hosts and port forwards.
 - **Connections** – groups, colors, search, quick connect, passwords, private keys, SSH agent,
-  two-factor prompts and jump hosts.
+  FIDO2 security keys such as a YubiKey, two-factor prompts and jump hosts.
 - **New versions** – Termside tells you at startup when there is one. On Windows and macOS it installs it
   with two clicks.
 - **Dark and light theme**, and your own skins with other colors and fonts, which can be shared as files. English and German.
@@ -116,6 +116,11 @@ Plain <kbd>Ctrl</kbd> shortcuts belong to your shell. On macOS, use <kbd>⌘</kb
 - **Importing `~/.ssh/config`** copies the hosts once, later changes are not followed. `Include`,
   wildcards and `Match host` work as in OpenSSH. `ProxyCommand` is not supported, except for the
   common `ssh -W %h:%p jumphost`.
+- **FIDO2 security keys:** choose the file that `ssh-keygen -t ed25519-sk` created as the private key. If the
+  key is stored on the device, `ssh-keygen -K` writes this file on another computer. Termside talks to the
+  device through OpenSSH: on Windows version 8.9 or newer
+  (`winget install Microsoft.OpenSSH.Preview`), on macOS the one of Homebrew (`brew install openssh`),
+  because Apple's cannot do it, and on Linux the usual package.
 - **Dragging out large files:** the operating system needs the finished file. If the download takes
   longer than you hold the button, Termside tells you when to drag again.
 
