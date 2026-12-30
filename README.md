@@ -10,6 +10,10 @@ Terminals, files, an editor and live server stats, side by side.</p>
 Termside is an alternative to all-in-one SSH tools such as MobaXterm. It runs on every desktop
 platform, and nothing has to be installed on your servers.
 
+Termside does not reinvent the terminal or SSH. It is based on proven open-source projects, above all
+[xterm.js](https://xtermjs.org) and [ssh2](https://github.com/mscdex/ssh2), and
+[combines them](#built-on) into one workspace.
+
 > [!NOTE]
 > Termside is young. It works, but expect rough edges, and please report them.
 
@@ -37,6 +41,23 @@ platform, and nothing has to be installed on your servers.
 - **Dark and light theme**, and your own skins with other colors and fonts, which can be shared as files. English and German.
 
 ![Saved connections](docs/connections.png)
+
+## Built on
+
+These projects do the heavy lifting:
+
+| Project | What it does in Termside |
+| --- | --- |
+| [xterm.js](https://xtermjs.org) | The terminal itself, which is also used in VS Code |
+| [ssh2](https://github.com/mscdex/ssh2) | The SSH client: connections, authentication, SFTP and port forwarding |
+| [node-pty](https://github.com/microsoft/node-pty) | Runs the shells of local terminals |
+| [CodeMirror](https://codemirror.net) | The editor |
+| [Dockview](https://dockview.dev) | Tabs and splits |
+| [Electron](https://www.electronjs.org) and [React](https://react.dev) | The desktop app and its interface |
+
+Termside adds what connects them: the interface, the file tree that follows your shell, editing with
+`sudo`, transfers, server stats and the management of your connections. Thanks to everyone who works on
+these projects!
 
 ## Install
 
@@ -150,4 +171,4 @@ npm run test:e2e   # drives the real app against a temporary SSH server (Linux)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The libraries in the app have their own licenses, see _Settings → Open source licenses_.
