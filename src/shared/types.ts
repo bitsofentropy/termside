@@ -189,3 +189,12 @@ export interface Update {
   /** Whether the app can install it by itself. */
   canInstall: boolean
 }
+
+/** A library that is part of the app. */
+export interface License {
+  name: string
+  version?: string
+  /** Such as MIT */
+  license: string
+  text?: string
+}

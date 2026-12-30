@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
+import { readLicenses } from '../src/main/licenses'
 import { parseNetstat } from '../src/main/local/local-network'
 import { NetworkRate, ProbeParser, parseCounters } from '../src/main/ssh/probe'
 import { safeLocalName } from '../src/main/ssh/transfers'
@@ -34,6 +35,38 @@ import {
 } from '../src/renderer/src/lib/skins'
 import { shellQuote } from '../src/shared/shell'
 import type { Profile, ServerStats } from '../src/shared/types'
+
+test('lists the licenses of bundled and other modules', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'termside-licenses-'))
+  const write = (path: string, content: unknown) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), typeof content === 'string' ? content : JSON.stringify(content))
+  }
+  write('package.json', { dependencies: { ssh2: '1', missing: '1' } })
+  write('out/renderer/licenses.json', [{ name: '@xterm/xterm', version: '6', identifier: 'MIT', text: 'X' }])
+  write('node_modules/ssh2/package.json', {
+    version: '2',
+    licenses: [{ type: 'MIT' }],
+    dependencies: { asn1: '1' },
+    optionalDependencies: { 'cpu-features': '1' },
+  })
+  write('node_modules/ssh2/LICENSE.md', 'S')
+  // Refers back, which must not run forever
+  write('node_modules/asn1/package.json', { version: '3', license: 'ISC', dependencies: { ssh2: '1' } })
+  write('LICENSE.electron.txt', 'E')
+  const paths = { app: dir, electron: join(dir, 'LICENSE.electron.txt') }
+  expect(await readLicenses(paths, '45')).toEqual([
+    { name: 'asn1', version: '3', license: 'ISC', text: undefined },
+    { name: 'electron', version: '45', license: 'MIT', text: 'E' },
+    { name: 'ssh2', version: '2', license: 'MIT', text: 'S' },
+    { name: '@xterm/xterm', version: '6', license: 'MIT', text: 'X' },
+  ])
+  const windows = await readLicenses(
+    { ...paths, windows: { winpty: paths.electron, conpty: paths.electron } },
+    '45',
+  )
+  expect(windows.map((l) => l.name)).toEqual(expect.arrayContaining(['winpty', 'conpty']))
+})
 
 describe('probe parser', () => {
   const block = (cpu: string) =>

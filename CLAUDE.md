@@ -41,6 +41,8 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
 - `src/main/store.ts` – saved connections and encrypted secrets
 - `src/main/updates.ts` – finds newer releases on GitHub, and installs them on Windows and macOS. The names of
   the files in `electron-builder.yml` must stay the same, or installed apps do not find them.
+- `src/main/licenses.ts` – lists the libraries in the app with their licenses: bundled ones from a file that Vite
+  writes, the others from `node_modules`
 - `src/main/temp.ts` – temporary folders, removed when the app quits
 - `src/preload` – minimal bridge, no logic
 - `src/renderer/src/lib` – state (`store.ts`, `files.ts`), actions, translations, theme

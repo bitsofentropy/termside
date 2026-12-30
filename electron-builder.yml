@@ -39,6 +39,11 @@ win:
   target:
     - { target: nsis, arch: [x64, arm64] }
     - { target: portable, arch: [x64] }
+  # node-pty brings two projects for Windows. The license of winpty is in a folder that is left out
+  # above, and the one of ConPTY (OpenConsole.exe) is missing.
+  extraFiles:
+    - { from: node_modules/node-pty/deps/winpty/LICENSE, to: LICENSE.winpty.txt }
+    - { from: build/LICENSE.conpty.txt, to: LICENSE.conpty.txt }
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

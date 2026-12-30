@@ -9,6 +9,6 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react()],
-    build: { chunkSizeWarningLimit: 3000, license: { fileName: 'licenses.md' } },
+    build: { chunkSizeWarningLimit: 3000, license: { fileName: 'licenses.json' } },
   },
 })

@@ -20,6 +20,7 @@ import {
 import { skinFromCurrent, useDark, useSkin } from '../lib/theme'
 import { ForwardsDialog } from './ForwardsDialog'
 import { ImportDialog } from './ImportDialog'
+import { LicensesDialog } from './LicensesDialog'
 import { Modal } from './Modal'
 import { SkinDialog } from './SkinDialog'
 import { UpdateStatus } from './UpdateStatus'
@@ -33,6 +34,8 @@ export function Dialogs() {
       return <ProfileDialog key={dialog.profile.id} {...dialog} />
     case 'settings':
       return <SettingsDialog />
+    case 'licenses':
+      return <LicensesDialog />
     case 'skin':
       return <SkinDialog key={dialog.skin.id} {...dialog} />
     case 'import':
@@ -287,6 +290,11 @@ function SettingsDialog() {
           <UpdateStatus />
         </div>
       )}
+      <div>
+        <button type="button" className="link-button" onClick={() => set({ dialog: { kind: 'licenses' } })}>
+          {t('licenses')}
+        </button>
+      </div>
     </Modal>
   )
 }

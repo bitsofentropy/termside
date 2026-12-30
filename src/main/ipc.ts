@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { homedir, userInfo } from 'node:os'
-import { join, posix } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 import {
   app,
   type BrowserWindow,
@@ -12,11 +12,13 @@ import {
   nativeImage,
   net,
   safeStorage,
+  shell,
 } from 'electron'
 import type { IpcCalls, IpcEvents, IpcResult, IpcSends } from '../shared/ipc'
 import { hasLocalFiles, type Profile, type PromptAnswer } from '../shared/types'
 import { AppError, toAppError } from './errors'
 import type { TerminalHost } from './host'
+import { readLicenses } from './licenses'
 import { runAsAdministrator } from './local/elevated'
 import { toNative } from './local/local-files'
 import { LocalSession } from './local/local-session'
@@ -198,12 +200,44 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
     hasAgent: process.platform !== 'win32' && !!agentSocket(),
   })
 
+  // Installed apps have the files of Electron next to the program, or in the resources on macOS.
+  const appPath = app.getAppPath()
+  const electronDir = !app.isPackaged
+    ? join(appPath, 'node_modules/electron/dist')
+    : process.platform === 'darwin'
+      ? process.resourcesPath
+      : dirname(process.execPath)
+
   const calls: Handlers<IpcCalls> = {
     'app:info': () => ({
       platform: process.platform,
       version: app.getVersion(),
       canStoreSecrets: canStoreSecrets(),
     }),
+    'app:licenses': () =>
+      readLicenses(
+        {
+          app: appPath,
+          electron: join(electronDir, app.isPackaged ? 'LICENSE.electron.txt' : 'LICENSE'),
+          windows:
+            process.platform !== 'win32'
+              ? undefined
+              : app.isPackaged
+                ? {
+                    winpty: join(electronDir, 'LICENSE.winpty.txt'),
+                    conpty: join(electronDir, 'LICENSE.conpty.txt'),
+                  }
+                : {
+                    winpty: join(appPath, 'node_modules/node-pty/deps/winpty/LICENSE'),
+                    conpty: join(appPath, 'build/LICENSE.conpty.txt'),
+                  },
+        },
+        process.versions.electron,
+      ),
+    'app:openChromiumLicenses': async () => {
+      const problem = await shell.openPath(join(electronDir, 'LICENSES.chromium.html'))
+      if (problem) throw new AppError('EFAIL', problem)
+    },
     'update:find': () => updater.find(),
     'update:prepare': () => updater.prepare(),
     'update:cancel': () => updater.cancel(),

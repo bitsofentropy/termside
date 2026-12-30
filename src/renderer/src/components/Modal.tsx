@@ -4,7 +4,7 @@ import { focusTerminal } from '../lib/actions'
 interface Props {
   title: ReactNode
   /** `aside` leaves the app visible, to see the effect of changes. */
-  tone?: 'danger' | 'aside'
+  tone?: 'danger' | 'aside' | 'wide'
   children?: ReactNode
   actions: ReactNode
   onClose(): void
