@@ -303,9 +303,21 @@ try {
   await page.getByRole('button', { name: 'Deutsch' }).click()
   await page.getByText('Einstellungen').waitFor()
   await shot(page, 'settings')
+  await dialog.getByRole('button', { name: 'Open-Source-Lizenzen' }).click()
+  const library = (name: string) =>
+    dialog.locator('.licenses li', { has: page.getByText(name, { exact: true }) })
+  for (const name of ['electron', 'react', '@xterm/xterm', 'node-pty', 'tweetnacl']) {
+    await library(name).waitFor()
+  }
+  await library('ssh2').getByText('MIT', { exact: true }).waitFor()
+  await library('ssh2').locator('summary').click()
+  await library('ssh2').getByText('Copyright Brian White').waitFor()
+  assert.equal(await dialog.getByText('liefert keinen Lizenztext').count(), 0, 'all licenses have a text')
+  await shot(page, 'licenses')
+  await dialog.getByRole('button', { name: 'Zurück' }).click()
   await dialog.getByRole('button', { name: 'Schließen', exact: true }).click()
   await shot(page, 'light')
-  step('switches theme and language')
+  step('switches theme and language, and lists the licenses')
 
   // Restart: three connections in two groups, and an editor in front of a terminal
   const dots = (status: string) => page.locator(`.tab .dot.${status}`).count()

@@ -3,6 +3,7 @@ import type {
   Forward,
   ForwardView,
   ImportPreview,
+  License,
   Profile,
   PromptAnswer,
   PromptRequest,
@@ -19,6 +20,10 @@ import type {
 /** Request/response calls from the renderer to the main process. */
 export interface IpcCalls {
   'app:info': () => { platform: string; version: string; canStoreSecrets: boolean }
+  /** The libraries in the app. */
+  'app:licenses': () => License[]
+  /** Opens the long list of Chromium in the browser. */
+  'app:openChromiumLicenses': () => void
   /** Asks GitHub for a newer version. */
   'update:find': () => Update | null
   /** Downloads and checks the new version. */

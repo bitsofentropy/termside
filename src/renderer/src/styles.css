@@ -1608,6 +1608,47 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+/* --- Licenses ---------------------------------------------------------------------------- */
+
+.modal.wide {
+  width: 640px;
+}
+
+.licenses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.licenses summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.licenses summary:hover {
+  background: var(--hover);
+}
+
+.licenses .license-name {
+  margin-left: auto;
+  color: var(--text-2);
+}
+
+.licenses pre {
+  margin: 4px 8px 10px;
+  padding: 10px 12px;
+  font: 11.5px / 1.5 var(--mono);
+  color: var(--text-2);
+  background: var(--panel);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 /* --- Skins ------------------------------------------------------------------------------- */
 
 .modal.aside {

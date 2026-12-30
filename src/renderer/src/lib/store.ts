@@ -55,6 +55,7 @@ export interface MenuItem {
 export type Dialog =
   | { kind: 'profile'; profile: Profile; isNew: boolean }
   | { kind: 'settings' }
+  | { kind: 'licenses' }
   | { kind: 'skin'; skin: Skin; isNew: boolean }
   | { kind: 'import'; preview: ImportPreview }
   | { kind: 'forwards'; profile: Profile }

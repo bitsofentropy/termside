@@ -132,6 +132,24 @@ try {
   await shot(page, 'ssh')
   step('connects to a server with a password')
 
+  await page.getByTitle('Settings').click()
+  await page.getByRole('button', { name: 'Open source licenses' }).click()
+  const licenses = page.locator('.licenses')
+  const names = ['electron', 'react', 'ssh2', ...(process.platform === 'win32' ? ['winpty', 'conpty'] : [])]
+  for (const name of names) await licenses.getByText(name, { exact: true }).waitFor()
+  assert.equal(await licenses.getByText('does not include the text').count(), 0, 'texts of all licenses')
+  await shot(page, 'licenses')
+  await app.evaluate(({ shell }) => {
+    shell.openPath = async (path) => {
+      Object.assign(globalThis, { opened: path })
+      return ''
+    }
+  })
+  await page.getByRole('button', { name: 'Show these licenses' }).click()
+  const opened = () => app.evaluate(() => (globalThis as { opened?: string }).opened)
+  await eventually(async () => existsSync((await opened()) ?? ''), 'licenses of Chromium')
+  step('lists the licenses')
+
   assert.deepEqual(problems, [], 'no errors in the window')
 } catch (error) {
   await shot(page, 'failure').catch(() => {})
