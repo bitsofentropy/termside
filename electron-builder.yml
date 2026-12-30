@@ -39,6 +39,9 @@ win:
   target:
     - { target: nsis, arch: [x64, arm64] }
     - { target: portable, arch: [x64] }
+  # node-pty brings winpty for Windows, but its license is in a folder that is left out above.
+  extraFiles:
+    - { from: node_modules/node-pty/deps/winpty/LICENSE, to: LICENSE.winpty.txt }
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
