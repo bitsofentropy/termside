@@ -32,6 +32,9 @@ mac:
   # them. The hardened runtime needs a real certificate. Both change once there is one.
   identity: '-'
   hardenedRuntime: false
+  extendInfo:
+    # Shown when macOS asks for the permission.
+    NSLocalNetworkUsageDescription: Termside connects to servers in your local network.
   target:
     - { target: dmg, arch: [arm64, x64] }
     - { target: zip, arch: [arm64, x64] }

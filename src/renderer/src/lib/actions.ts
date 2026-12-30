@@ -288,7 +288,7 @@ async function checkForUpdate(): Promise<void> {
 /** Connects the messages of the main process with the store. */
 async function init(): Promise<void> {
   on('session:state', (id, state) => {
-    updateSession(id, { error: undefined, ...state })
+    updateSession(id, { error: undefined, localNetwork: undefined, ...state })
     // Shows the home folder even if the server cannot report a working directory.
     if (state.status === 'connected' && !getTree(id).root) void navigateTo(id, '~')
     if (state.status === 'closed') updateSession(id, { stats: undefined, history: [] })

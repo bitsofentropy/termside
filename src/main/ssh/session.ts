@@ -12,6 +12,7 @@ import { AppError } from '../errors'
 import type { TerminalHost } from '../host'
 import { type Ask, agentSocket, createAuthHandler } from './auth'
 import type { KnownHosts } from './known-hosts'
+import { connectOnMac } from './local-network'
 import { PROBE_COMMAND, ProbeParser } from './probe'
 
 const CONNECT_TIMEOUT = 20_000
@@ -76,7 +77,8 @@ export class Session implements TerminalHost {
       this.on.state({ status: 'connected' })
       this.openProbe(client)
     } catch (error) {
-      this.close(error instanceof Error ? error.message : String(error))
+      const message = error instanceof Error ? error.message : String(error)
+      this.close(message, error instanceof AppError && error.code === 'ELOCALNETWORK')
     }
   }
 
@@ -93,6 +95,11 @@ export class Session implements TerminalHost {
         via.forwardOut('127.0.0.1', 0, profile.host, profile.port, (error, channel) =>
           error ? reject(error) : resolve(channel),
         )
+      })
+    } else if (process.platform === 'darwin') {
+      sock = await connectOnMac(profile.host, profile.port, {
+        connectTimeout: CONNECT_TIMEOUT,
+        cancelled: this.whenClosed,
       })
     }
     if (this.closed) throw new AppError('ECANCELLED', 'Cancelled')
@@ -338,7 +345,7 @@ export class Session implements TerminalHost {
     })
   }
 
-  close(error?: string): void {
+  close(error?: string, localNetwork?: boolean): void {
     if (this.closed) return
     this.closed = true
     clearInterval(this.statsTimer)
@@ -346,6 +353,6 @@ export class Session implements TerminalHost {
     // The target connection runs through the jump hosts, so close it first.
     for (const client of this.clients.reverse()) client.end()
     this.resolveClosed()
-    this.on.state({ status: 'closed', error })
+    this.on.state({ status: 'closed', error, localNetwork })
   }
 }

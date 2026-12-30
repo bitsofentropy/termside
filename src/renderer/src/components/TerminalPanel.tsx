@@ -340,6 +340,7 @@ export function TerminalPanel({ api, params: { sessionId } }: IDockviewPanelProp
           <div>
             <strong>{session.error ? t('disconnected') : t('sessionEnded')}</strong>
             {session.error && <span>{session.error}</span>}
+            {session.localNetwork && <span>{t('localNetworkBlocked')}</span>}
           </div>
           <button type="button" className="button primary" onClick={() => handle?.connect()}>
             <RotateCw size={13} /> {t('reconnect')}
