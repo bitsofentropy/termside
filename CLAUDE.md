@@ -27,7 +27,8 @@ Stack: Electron, TypeScript, React, Zustand, xterm.js, ssh2, CodeMirror 6, Dockv
   - `session.ts` – one connection: shell, probe, SFTP, flow control, jump hosts
   - `auth.ts` – order of authentication methods and the questions to the user
   - `security-key.ts` – FIDO2 keys, signed by the `ssh-sk-helper` of the local OpenSSH or by an agent. ssh2
-    does not know them, so this replaces a method of its internal protocol. Check it when updating ssh2.
+    does not know them, so this replaces a method of its internal protocol. `tests/security-key.test.ts`
+    notices when an update of ssh2 breaks it, `tests/auth.test.ts` does so for the other logins.
   - `probe.ts` – shell loop on the server that reports stats and the working directory
   - `remote-fs.ts` – file operations and editing, including sudo
   - `transfers.ts` – uploads and downloads with progress and cancellation

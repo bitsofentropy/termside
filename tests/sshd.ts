@@ -10,6 +10,8 @@ const isRoot = process.getuid?.() === 0
 const canSudo = !isRoot && spawnSync('sudo', ['-n', 'true']).status === 0
 const asRoot = (command: string[]) => (isRoot ? command : ['sudo', '-n', ...command]) as [string, ...string[]]
 export const hasSshd = !!SSHD && process.platform === 'linux' && (isRoot || canSudo)
+// Otherwise the pipeline would stay green without having tested any login.
+if (process.env.REQUIRE_SSHD && !hasSshd) throw new Error('These tests need sshd and root or sudo')
 
 export interface TestServer {
   port: number
