@@ -90,6 +90,8 @@ export interface SessionState {
   status: SessionStatus
   /** Why the session closed. Missing after a regular logout. */
   error?: string
+  /** macOS probably blocks the access to the local network. */
+  localNetwork?: boolean
 }
 
 export interface ServerStats {

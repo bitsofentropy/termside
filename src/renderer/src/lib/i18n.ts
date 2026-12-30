@@ -47,6 +47,8 @@ const en = {
   connected: 'Connected',
   disconnected: 'Disconnected',
   sessionEnded: 'Session ended',
+  localNetworkBlocked:
+    'If the server is in your local network, allow Termside in System Settings → Privacy & Security → Local Network.',
   reconnect: 'Reconnect',
   reconnectHint: 'or press Enter',
   splitRight: 'Split right',
@@ -274,6 +276,8 @@ const de: Record<MessageKey, string> = {
   connected: 'Verbunden',
   disconnected: 'Getrennt',
   sessionEnded: 'Sitzung beendet',
+  localNetworkBlocked:
+    'Falls der Server in deinem lokalen Netzwerk ist, erlaube Termside den Zugriff in Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk.',
   reconnect: 'Neu verbinden',
   reconnectHint: 'oder Enter drücken',
   splitRight: 'Rechts teilen',

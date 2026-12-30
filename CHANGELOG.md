@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- On macOS, the first connection to a server in the local network waits until you allow the access,
+  instead of failing with `EHOSTUNREACH`
+
 ## 0.2.2
 
 - On macOS, Ctrl or Alt (⌥) with the left and right arrow keys jumps by words in the shell, instead of

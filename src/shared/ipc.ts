@@ -95,7 +95,8 @@ export interface IpcEvents {
   'prompt:cancel': (promptId: string) => void
 }
 
-export type ErrorCode = 'EACCES' | 'ENOENT' | 'ECONFLICT' | 'EBINARY' | 'ETOOBIG' | 'ECANCELLED' | 'EFAIL'
+export type ErrorCode =
+  'EACCES' | 'ENOENT' | 'ECONFLICT' | 'EBINARY' | 'ETOOBIG' | 'ECANCELLED' | 'ELOCALNETWORK' | 'EFAIL'
 
 /** Errors are sent as values because Electron strips custom properties from rejections. */
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; message: string }
