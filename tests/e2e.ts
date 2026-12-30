@@ -464,6 +464,52 @@ try {
     assert(!existsSync(join(work, 'project', name)), `${name} must not run`)
   }
   step('runs no commands from names or pasted texts')
+
+  // Links of programs, whose text can differ from the address
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async (url) => {
+      Object.assign(globalThis, { link: url })
+    }
+  })
+  const question = page.locator('dialog.modal')
+  const openedLink = () => app.evaluate(() => (globalThis as { link?: string }).link)
+  await page.keyboard.type(
+    "clear; printf '\\e]8;;https://example.org/login?a=b\\e\\\\Sign-in-here\\e]8;;\\e\\\\\\n'",
+  )
+  await page.keyboard.press('Enter')
+  const linkRow = page
+    .locator('.terminal-host:visible .xterm-rows > div', { hasText: /^Sign-in-here/ })
+    .last()
+  await linkRow.waitFor()
+  const linkBox = await linkRow.boundingBox()
+  assert(linkBox)
+  const [linkX, linkY] = [linkBox.x + 30, linkBox.y + linkBox.height / 2]
+  await page.mouse.click(linkX, linkY, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Link kopieren' }).waitFor()
+  assert.equal(await question.count(), 0, 'a right click does not open the link')
+  await shot(page, 'link-menu')
+  await page.getByRole('menuitem', { name: 'Link kopieren' }).click()
+  const copied = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  await eventually(async () => (await copied()) === 'https://example.org/login?a=b', 'copied link')
+  await page.mouse.move(linkX, linkY)
+  await page.mouse.down()
+  await page.mouse.move(linkX + 40, linkY, { steps: 5 })
+  await page.mouse.up()
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(await question.count(), 0, 'selecting text does not open the link')
+  await page.mouse.click(linkX, linkY)
+  await question.getByText('https://example.org/login?a=b').waitFor()
+  await shot(page, 'link')
+  await question.getByRole('button', { name: 'Abbrechen' }).click()
+  assert.equal(await openedLink(), undefined)
+  // xterm.js looks for links again when the mouse enters another cell, as a real mouse does on its way back.
+  await page.mouse.move(linkX, linkY + 100)
+  await page.mouse.click(linkX, linkY)
+  await question.getByRole('button', { name: 'Öffnen' }).click()
+  await eventually(async () => (await openedLink()) === 'https://example.org/login?a=b', 'opened link')
+  await page.locator('.terminal-host:visible').last().click()
+  step('opens and copies links in the terminal')
+
   await page.keyboard.type('exit')
   await page.keyboard.press('Enter')
   await page.locator('.terminal-closed').waitFor()

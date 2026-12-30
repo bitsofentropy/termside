@@ -12,6 +12,7 @@ import {
   Columns2,
   Copy,
   Eraser,
+  Link,
   RotateCw,
   Rows2,
   Search,
@@ -27,7 +28,7 @@ import { cleanPaste, parseCwd, parseDrivePath, wordJump } from '../lib/format'
 import { t as translate, useT } from '../lib/i18n'
 import { matches, shortcutLabel } from '../lib/shortcuts'
 import { useShown } from '../lib/shown'
-import { get, set, toast, useStore } from '../lib/store'
+import { confirm, get, set, toast, useStore } from '../lib/store'
 import { useTerminalLook } from '../lib/theme'
 
 interface Handle {
@@ -36,17 +37,38 @@ interface Handle {
   connect(): void
 }
 
+async function openLink(url: string): Promise<void> {
+  const ok = await confirm({ title: translate('openLinkTitle'), text: url, action: translate('open') })
+  if (ok) window.open(url)
+}
+
 function createTerminal(
   host: HTMLElement,
   sessionId: string,
   openSearch: () => void,
 ): Handle & { dispose(): void } {
+  /** The link under the mouse, for the context menu */
+  let hovered: string | undefined
+  const leave = () => {
+    hovered = undefined
+  }
   const term = new Terminal({
     fontSize: get().settings.fontSize,
     lineHeight: 1.2,
     cursorBlink: true,
     scrollback: 10_000,
     allowProposedApi: true, // needed by the Unicode addon
+    // Links of programs (OSC 8) can have any text, so the real address is shown before it opens. The
+    // default of xterm.js opens an empty window first, which the main process refuses.
+    linkHandler: {
+      activate: (event, uri) => {
+        if (isClick(event)) void openLink(new URL(uri).href)
+      },
+      hover: (_event, uri) => {
+        hovered = new URL(uri).href
+      },
+      leave,
+    },
   })
   const fit = new FitAddon()
   const search = new SearchAddon()
@@ -54,11 +76,24 @@ function createTerminal(
   term.loadAddon(search)
   term.loadAddon(new Unicode11Addon())
   term.unicode.activeVersion = '11'
-  // Links need Ctrl/Cmd, so that a click into the terminal never opens a page by accident.
+  // xterm.js also reports other mouse buttons, and the end of a selection inside of a link.
+  // Ctrl with a click is a right click on macOS.
+  const isMac = () => get().platform === 'darwin'
+  const isClick = (event: MouseEvent) =>
+    event.button === 0 && !(isMac() && event.ctrlKey) && !term.hasSelection()
+  // Links in plain text need Ctrl/Cmd, so that a click into the terminal never opens a page by accident.
   term.loadAddon(
-    new WebLinksAddon((event, uri) => {
-      if (event.ctrlKey || event.metaKey) window.open(uri)
-    }),
+    new WebLinksAddon(
+      (event, uri) => {
+        if (isClick(event) && (event.ctrlKey || event.metaKey)) window.open(uri)
+      },
+      {
+        hover: (_event, uri) => {
+          hovered = uri
+        },
+        leave,
+      },
+    ),
   )
   term.open(host)
   try {
@@ -84,8 +119,7 @@ function createTerminal(
   term.attachCustomKeyEventHandler((event) => {
     if (event.type !== 'keydown') return true
     // Full-screen programs such as vim know the usual sequences, and Esc would change their mode.
-    const jump =
-      get().platform === 'darwin' && term.buffer.active.type === 'normal' ? wordJump(event) : undefined
+    const jump = isMac() && term.buffer.active.type === 'normal' ? wordJump(event) : undefined
     if (jump) {
       event.preventDefault()
       term.input(jump)
@@ -151,11 +185,21 @@ function createTerminal(
 
   const onMenu = (event: MouseEvent) => {
     event.preventDefault()
+    const link = hovered
     set({
       menu: {
         x: event.clientX,
         y: event.clientY,
         items: [
+          ...(link
+            ? [
+                {
+                  label: translate('copyLink'),
+                  icon: <Link />,
+                  run: () => void call('app:clipboardWrite', link),
+                },
+              ]
+            : []),
           {
             label: translate('copy'),
             icon: <Copy />,

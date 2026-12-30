@@ -4,6 +4,9 @@
 
 - On macOS, Ctrl or Alt (⌥) with the left and right arrow keys jumps by words in the shell, instead of
   inserting `;5D` or `;3D`
+- Links that programs such as Claude Code show in the terminal open in the browser now. Before, nothing
+  happened after the question.
+- A right click on a link no longer asks to open it. The menu has a new entry to copy the link.
 
 ## 0.2.1
 
