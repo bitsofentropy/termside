@@ -4,6 +4,7 @@
 
 - On macOS, Ctrl or Alt (⌥) with the left and right arrow keys jumps by words in the shell, instead of
   inserting `;5D` or `;3D`
+- New, simpler app icon in the gray tones of the dark theme
 
 ## 0.2.1
 
