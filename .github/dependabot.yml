@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # One pull request for all small updates. ssh2 always gets its own, because Termside relies on
+      # its internals (see src/main/ssh/security-key.ts).
+      small-updates:
+        update-types: [minor, patch]
+        exclude-patterns: [ssh2, '@types/ssh2']

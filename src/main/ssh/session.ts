@@ -10,9 +10,10 @@ import ssh2, {
 import type { Profile, ProfileSecrets, ServerInfo, ServerStats, SessionState } from '../../shared/types'
 import { AppError } from '../errors'
 import type { TerminalHost } from '../host'
-import { type Ask, agentSocket, createAuthHandler } from './auth'
+import { type Ask, createAuthHandler } from './auth'
 import type { KnownHosts } from './known-hosts'
 import { PROBE_COMMAND, ProbeParser } from './probe'
+import { supportSecurityKeys } from './security-key'
 
 const CONNECT_TIMEOUT = 20_000
 export const STATS_INTERVAL = 2_000
@@ -114,9 +115,10 @@ export class Session implements TerminalHost {
         clearTimeout(timer)
         timer = setTimeout(() => fail(new Error('Connection timed out')), CONNECT_TIMEOUT)
       }
-      const ask: Ask = async (request) => {
+      const ask: Ask = async (request, obsolete) => {
+        if (this.closed) return null
         clearTimeout(timer)
-        const answer = await this.deps.ask(request)
+        const answer = await this.deps.ask(request, obsolete)
         armTimeout()
         return answer
       }
@@ -150,7 +152,6 @@ export class Session implements TerminalHost {
         port: profile.port,
         username: profile.username,
         sock,
-        agent: profile.auth === 'agent' ? agentSocket() : undefined,
         readyTimeout: 0,
         keepaliveInterval: 15_000,
         keepaliveCountMax: 4,
@@ -162,6 +163,7 @@ export class Session implements TerminalHost {
           }, fail)
         },
       })
+      supportSecurityKeys(client)
     })
   }
 

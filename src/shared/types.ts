@@ -176,6 +176,8 @@ export type PromptRequest = { id: string; title: string } & (
     }
   | { kind: 'fields'; text?: string; fields: { label: string; secret: boolean }[]; canSave?: boolean }
   | { kind: 'overwrite'; names: string[] }
+  /** A notice that goes away once the security key was touched. The user can only cancel it. */
+  | { kind: 'touch' }
 )
 
 /** `null` means that the user dismissed the prompt. */

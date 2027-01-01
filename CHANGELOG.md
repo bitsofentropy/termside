@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- FIDO2 security keys such as a YubiKey: choose their file, for example `id_ed25519_sk`, as the private
+  key of a connection, or use them through the SSH agent. Termside asks for the PIN and tells you when to
+  touch the key. This needs OpenSSH on your computer.
+
 ## 0.2.2
 
 - On macOS, Ctrl or Alt (⌥) with the left and right arrow keys jumps by words in the shell, instead of

@@ -81,11 +81,18 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
 
   const askFor =
     (sessionId?: string): Ask =>
-    (request) =>
+    (request, obsolete) =>
       new Promise((resolve) => {
+        if (obsolete?.aborted) return resolve(null)
         const id = randomUUID()
         pending.set(id, { sessionId, resolve })
         emit('prompt:request', { ...request, id })
+        const withdraw = () => {
+          if (!pending.has(id)) return
+          answerPrompt(id, null)
+          emit('prompt:cancel', id)
+        }
+        obsolete?.addEventListener('abort', withdraw, { once: true })
       })
 
   const answerPrompt = (id: string, answer: PromptAnswer) => {
@@ -145,11 +152,12 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
           size,
           {
             knownHosts,
-            ask: (request) => {
+            ask: (request, obsolete) => {
               // Offer to save a secret only if there is a place for it.
               const canSave = canStoreSecrets() && !!profiles.get(profile.id)
               return askFor(id)(
                 request.kind === 'fields' ? { ...request, canSave: canSave && request.canSave } : request,
+                obsolete,
               )
             },
             findProfile: (profileId) => profiles.get(profileId),
