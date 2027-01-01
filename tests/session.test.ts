@@ -50,7 +50,7 @@ describe.skipIf(!hasSshd)('against a real OpenSSH server', () => {
     ...patch,
   })
 
-  function start(options: { profile?: Profile; ask?: Ask; deps?: Partial<SessionDeps> } = {}) {
+  function start(options: { profile?: Profile; ask?: Ask; deps?: Partial<SessionDeps>; dir?: string } = {}) {
     const seen = {
       states: [] as SessionState[],
       output: '',
@@ -81,6 +81,7 @@ describe.skipIf(!hasSshd)('against a real OpenSSH server', () => {
           seen.info = i
         },
       },
+      options.dir,
     )
     open.push(session)
     void session.connect()
@@ -117,6 +118,26 @@ describe.skipIf(!hasSshd)('against a real OpenSSH server', () => {
     mkdirSync(dir)
     session.write(`cd ${shellQuote(dir)}\n`)
     await until(() => seen.cwds.at(-1) === dir)
+  })
+
+  test('starts the shell in the folder of the lost connection', async () => {
+    const dir = join(work, `it's a "$HOME" \\ folder`)
+    mkdirSync(dir)
+    const { session, seen } = await connected({ dir })
+    await until(() => seen.cwds.at(-1) === dir)
+    session.write('tty && echo "flags-$-"; shopt login_shell\n')
+    await until(() => /flags-\w*i/.test(seen.output) && /login_shell\s+on/.test(seen.output))
+    expect(seen.output).toContain('/dev/pts/')
+    session.write('cd /\n')
+    await until(() => seen.cwds.at(-1) === '/')
+  })
+
+  test('starts in the home folder if the last folder is gone or unsafe', async () => {
+    for (const dir of [join(work, 'gone'), '/tmp\x03']) {
+      const { session, seen } = await connected({ dir })
+      session.write('[ "$PWD" = "$HOME" ] && echo at-$((1+1))-home\n')
+      await until(() => seen.output.includes('at-2-home'))
+    }
   })
 
   test('survives a lot of output without losing any of it', async () => {

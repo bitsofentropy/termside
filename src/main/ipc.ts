@@ -69,6 +69,8 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
   })
   const knownHosts = new KnownHosts(join(dataDir, 'known-hosts.json'))
   const sessions = new Map<string, TerminalHost>()
+  /** The last folders of the shells on servers, where they start again after a lost connection. */
+  const lastDirs = new Map<string, string>()
   const forwards = new ForwardManager(
     join(dataDir, 'forwards.json'),
     (profileId) => !!profiles.get(profileId),
@@ -131,7 +133,11 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
         emit('session:state', id, state)
       },
       data: (data) => emit('session:data', id, data),
-      cwd: (path) => emit('session:cwd', id, path),
+      cwd: (path) => {
+        if (sessions.get(id) !== session) return
+        if (!profile.local) lastDirs.set(id, path)
+        emit('session:cwd', id, path)
+      },
       stats: (stats) => emit('session:stats', id, stats),
       info: (info) => emit('session:info', id, info),
     }
@@ -159,6 +165,7 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
             },
           },
           events,
+          lastDirs.get(id),
         )
     sessions.set(id, session)
     void session.connect()
@@ -264,6 +271,7 @@ export function registerIpc(context: IpcContext): { closeAll(): void } {
     'session:close': (id) => {
       const session = sessions.get(id)
       session?.close()
+      lastDirs.delete(id)
     },
 
     'forwards:get': (profileId) => forwards.views(profileId),

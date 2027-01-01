@@ -268,6 +268,10 @@ try {
   step('forwards ports')
 
   // End of a session and reconnect
+  const folder = await path()
+  assert.notEqual(folder, '/usr')
+  await page.keyboard.type('cd /usr\n')
+  await eventually(async () => (await path()) === '/usr', 'folder before the end')
   await page.keyboard.type('exit\n')
   await page.getByText('Session ended').waitFor()
   await shot(page, 'closed')
@@ -276,6 +280,12 @@ try {
   await eventually(async () => (await page.locator('.tab .dot.connected').count()) === 2, 'reconnected')
   assert.equal(await (await fetch(url, { headers: { connection: 'close' } })).text(), 'hello from the server')
   web.close()
+  await page.keyboard.type('pwd | tr a-z A-Z\n')
+  await page.locator('.terminal-host:visible', { hasText: '/USR' }).first().waitFor()
+  assert.equal(await path(), '/usr')
+  await page.keyboard.type(`cd '${folder}'\n`)
+  await eventually(async () => (await path()) === folder, 'folder after reconnecting')
+  step('starts in the last folder after reconnecting')
   step('reconnects with Enter and keeps the ports forwarded')
 
   // Import of an SSH configuration

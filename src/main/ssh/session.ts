@@ -13,6 +13,7 @@ import type { TerminalHost } from '../host'
 import { type Ask, agentSocket, createAuthHandler } from './auth'
 import type { KnownHosts } from './known-hosts'
 import { PROBE_COMMAND, ProbeParser } from './probe'
+import { shellInCommand } from './shell-in'
 
 const CONNECT_TIMEOUT = 20_000
 export const STATS_INTERVAL = 2_000
@@ -61,6 +62,8 @@ export class Session implements TerminalHost {
     size: { cols: number; rows: number },
     private readonly deps: SessionDeps,
     private readonly on: SessionEvents,
+    /** Where the shell starts. Only for folders that a probe has reported, so the server has a POSIX shell. */
+    private readonly startDir?: string,
   ) {
     this.size = size
   }
@@ -183,7 +186,9 @@ export class Session implements TerminalHost {
 
   private openShell(client: ClientType): Promise<void> {
     return new Promise((resolve, reject) => {
-      client.shell({ term: 'xterm-256color', ...this.size }, (error, channel) => {
+      const pty = { term: 'xterm-256color', ...this.size }
+      const command = this.startDir && shellInCommand(this.startDir)
+      const opened = (error: Error | undefined, channel: ClientChannel) => {
         if (error) return reject(error)
         this.shell = channel
         // The window may have been resized while the connection was being set up.
@@ -197,7 +202,9 @@ export class Session implements TerminalHost {
         channel.stderr.on('data', forward)
         channel.on('close', () => this.close())
         resolve()
-      })
+      }
+      if (command) client.exec(command, { pty }, opened)
+      else client.shell(pty, opened)
     })
   }
 

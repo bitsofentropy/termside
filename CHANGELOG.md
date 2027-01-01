@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reconnecting to a server brings you back to the folder you were in, instead of the home folder
+
 ## 0.2.2
 
 - On macOS, Ctrl or Alt (⌥) with the left and right arrow keys jumps by words in the shell, instead of
