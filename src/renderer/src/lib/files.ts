@@ -1,7 +1,8 @@
 import { create } from 'zustand'
+import { hasControls } from '../../../shared/shell'
 import { type DirListing, type FileEntry, hasLocalFiles } from '../../../shared/types'
 import { call } from './api'
-import { joinPath } from './format'
+import { completeName, joinPath } from './format'
 import { t } from './i18n'
 import { get as getApp, toast } from './store'
 
@@ -86,16 +87,51 @@ export async function navigate(id: string, path: string): Promise<void> {
   }
 }
 
+const onWindows = (id: string) => isLocal(id) && getApp().platform === 'win32'
+
 /** Accepts what users type: relative paths, "~" and "..". */
+function resolveInput(id: string, input: string): Promise<string> {
+  const { root } = getTree(id)
+  const drive = onWindows(id) && /^[a-z]:/i.test(input)
+  return call('fs:resolve', id, drive || /^[/~]/.test(input) || !root ? input : joinPath(root, input))
+}
+
 export async function navigateTo(id: string, input: string): Promise<void> {
   try {
-    const { root } = getTree(id)
-    const drive = isLocal(id) && getApp().platform === 'win32' && /^[a-z]:/i.test(input)
-    const path = drive || /^[/~]/.test(input) || !root ? input : joinPath(root, input)
-    await navigate(id, await call('fs:resolve', id, path))
+    await navigate(id, await resolveInput(id, input))
   } catch (error) {
     report(error)
   }
+}
+
+export interface Completion {
+  /** The input, completed as far as it is unambiguous. */
+  text: string
+  /** The folder of the matches as it was typed, with a slash at the end. */
+  dir: string
+  /** The names of the folders to choose from. Empty if there is no choice. */
+  names: string[]
+}
+
+/** Completes the path of a folder that was typed in part. */
+export async function completePath(id: string, input: string): Promise<Completion> {
+  const typed = onWindows(id) ? input.replaceAll('\\', '/') : input
+  if (typed === '~' || /(^|\/)\.\.$/.test(typed) || (onWindows(id) && /^[a-z]:$/i.test(typed))) {
+    return { text: `${typed}/`, dir: `${typed}/`, names: [] }
+  }
+  const dir = typed.slice(0, typed.lastIndexOf('/') + 1)
+  const start = typed.slice(dir.length)
+  const { entries } = await call('fs:list', id, await resolveInput(id, dir || '.'))
+  const hidden = getApp().settings.showHidden || start.startsWith('.')
+  const { text, matches } = completeName(
+    start,
+    entries
+      // A text field cannot hold line breaks, so such a path would lead somewhere else.
+      .filter((e) => e.kind === 'dir' && (hidden || !e.name.startsWith('.')) && !hasControls(e.name))
+      .map((e) => e.name),
+  )
+  if (matches.length === 1) return { text: `${dir}${text}/`, dir, names: [] }
+  return { text: dir + text, dir, names: matches }
 }
 
 export async function reload(id: string, path: string): Promise<void> {

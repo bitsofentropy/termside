@@ -49,6 +49,7 @@ import {
 import { basename, dirname, formatBytes, formatMode, joinPath } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { confirm, input, type MenuItem, set, updateSettings, useStore } from '../lib/store'
+import { PathInput } from './PathInput'
 
 const ROW_HEIGHT = 26
 const OVERSCAN = 10
@@ -78,7 +79,6 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
   const cwd = useStore((s) => s.sessions[id]?.cwd)
   const local = useStore(() => isLocal(id))
   const showHidden = useStore((s) => s.settings.showHidden)
-  const [editingPath, setEditingPath] = useState<string>()
   const [dropDir, setDropDir] = useState<string>()
   const [viewport, setViewport] = useState({ top: 0, height: 600 })
   const list = useRef<HTMLDivElement>(null)
@@ -417,29 +417,12 @@ export function FileTree({ sessionId: id }: { sessionId: string }) {
           <LocateFixed size={14} />
         </button>
       </div>
-      <form
-        className="path-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (editingPath && editingPath !== root) goTo(editingPath, true)
-          setEditingPath(undefined)
-          list.current?.focus()
-        }}
-      >
-        <input
-          className="path-input"
-          spellCheck={false}
-          value={editingPath ?? root ?? ''}
-          title={root}
-          onFocus={(event) => {
-            setEditingPath(root ?? '')
-            event.target.select()
-          }}
-          onBlur={() => setEditingPath(undefined)}
-          onChange={(event) => setEditingPath(event.target.value)}
-          onKeyDown={(event) => event.key === 'Escape' && event.currentTarget.blur()}
-        />
-      </form>
+      <PathInput
+        sessionId={id}
+        root={root}
+        onGo={(path) => goTo(path, true)}
+        onDone={() => list.current?.focus()}
+      />
       <div
         ref={list}
         role="tree"

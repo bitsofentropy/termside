@@ -18,7 +18,8 @@ platform, and nothing has to be installed on your servers.
 - **Tabs and splits** – open as many connections as you like and drag tabs to any edge to see
   them next to each other.
 - **Files that follow your shell** – the sidebar always shows the directory your terminal is in
-  and updates when something changes on the server.
+  and updates when something changes on the server. Or type a path above it, where
+  <kbd>Tab</kbd> completes folders.
 - **Built-in editor** – double-click a config file, edit it, press <kbd>Ctrl</kbd>+<kbd>S</kbd>.
   With syntax highlighting, a warning if somebody else changed the file, and `sudo` for files
   that belong to root.

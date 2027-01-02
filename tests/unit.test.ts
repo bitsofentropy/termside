@@ -17,7 +17,14 @@ import {
   replaceFolder,
   Updater,
 } from '../src/main/updates'
-import { cdCommand, cleanPaste, parseCwd, parseDrivePath, wordJump } from '../src/renderer/src/lib/format'
+import {
+  cdCommand,
+  cleanPaste,
+  completeName,
+  parseCwd,
+  parseDrivePath,
+  wordJump,
+} from '../src/renderer/src/lib/format'
 import {
   ANSI_COLORS,
   APP_COLORS,
@@ -353,4 +360,17 @@ describe('updates', () => {
     expect(readFileSync(join(app, 'version'), 'utf8')).toBe('2')
     expect(existsSync(old)).toBe(true)
   })
+})
+
+test('completes names like a shell', () => {
+  const names = ['project-old', 'Documents', 'project', 'Downloads', 'logs']
+  expect(completeName('l', names)).toEqual({ text: 'logs', matches: ['logs'] })
+  expect(completeName('pr', names)).toEqual({ text: 'project', matches: ['project', 'project-old'] })
+  expect(completeName('x', names)).toEqual({ text: 'x', matches: [] })
+  expect(completeName('', names)).toMatchObject({ text: '', matches: { length: 5 } })
+  // The case only matters if it helps to decide
+  expect(completeName('doc', names)).toEqual({ text: 'Documents', matches: ['Documents'] })
+  expect(completeName('a', ['a1', 'A2'])).toEqual({ text: 'a1', matches: ['a1'] })
+  expect(completeName('ab', ['ABc', 'aBd'])).toEqual({ text: 'ab', matches: ['ABc', 'aBd'] })
+  expect(completeName('', ['😀', '😁'])).toMatchObject({ text: '' })
 })

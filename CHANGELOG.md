@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Tab completes folders in the path above the file tree, as in a shell. If several match, they are listed:
+  Tab or the arrow keys choose one, and Enter opens it.
+
 ## 0.2.2
 
 - On macOS, Ctrl or Alt (⌥) with the left and right arrow keys jumps by words in the shell, instead of

@@ -495,7 +495,59 @@ button:disabled {
 }
 
 .path-form {
+  position: relative;
   display: flex;
+}
+
+.path-matches {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: min(296px, 50vh);
+  overflow-y: auto;
+  padding: 5px;
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.path-matches button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  text-align: left;
+}
+
+.path-matches button:hover {
+  background: var(--hover);
+}
+
+.path-matches button[aria-selected="true"] {
+  background: var(--active);
+}
+
+.path-matches svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.path-matches span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-matches small {
+  display: block;
+  padding: 5px 8px;
+  color: var(--text-3);
 }
 
 .path-input {

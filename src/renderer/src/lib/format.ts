@@ -33,6 +33,23 @@ export const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) 
 export const joinPath = (dir: string, name: string) => (dir === '/' ? `/${name}` : `${dir}/${name}`)
 
 /**
+ * Completes the start of a name as shells do: as far as all names that fit agree. If none fits exactly,
+ * upper and lower case do not matter.
+ */
+export function completeName(start: string, names: string[]): { text: string; matches: string[] } {
+  const lower = start.toLowerCase()
+  const exact = names.filter((name) => name.startsWith(start))
+  const matches = (
+    exact.length ? exact : names.filter((name) => name.toLowerCase().startsWith(lower))
+  ).toSorted((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+  // Whole characters, so that no emoji is cut in half
+  const [first = [], ...others] = matches.map((name) => [...name])
+  const end = first.findIndex((char, i) => others.some((other) => other[i] !== char))
+  const common = (end < 0 ? first : first.slice(0, end)).join('')
+  return { text: common.length < start.length ? start : common, matches }
+}
+
+/**
  * Accepts paths such as "C:\Users" and returns them as the app writes them. Characters that Windows
  * does not allow in names are refused, because the path may be used in a command later.
  */
